@@ -13,6 +13,7 @@ Open the loopback URL printed by Vite in desktop Chrome or Edge. Run `npm.cmd ru
 2. Enter the results cutoff label, for example `1 December 2026`. It is a publishing label and does not filter the workbook.
 3. Choose one portrait folder per batch and one shared logo folder. A source can be local or a Drive link.
 4. Select **Check and build PDF**. Under **Similar photo names to review**, each row shows its auto-selected photo. Use **Preview on template** to inspect it. If the full build has blocking issues, the same button shows a one-page draft with any unavailable logo or text left blank. If you choose a different file or resolve an ambiguous match, run the check again. For new cutouts, review each placement page, choose **Approve cutout**, then choose **Export reviewed PDF**.
+5. Use **Exclude from PDF** on a flagged student to omit that student's page from this build. Use **Restore student** under **Excluded from this PDF** to include them again, then rebuild. The manifest lists the deliberately excluded rows.
 
 ## Template and workbook
 
@@ -20,7 +21,7 @@ The [blank A4 master](output/pdf/placement-template.pdf) keeps the institutional
 
 Use `Name`, `Company`, `Profile`, `Sector`, `Package`, `Course`, `Specialization`, `Native City`, and `Grad College`. `Roll No` and `Native State` are optional. Use a `Batch` or `Cohort` column, a batch-named tab such as `2025-27`, or an explicit default. Duplicate batch and roll number pairs block export when roll numbers are supplied. Keep roll numbers as text if they have leading zeros. Plain numeric packages are printed with `LPA`, consistent with the reference. Enter explicit units in Excel if there is any ambiguity.
 
-Use PNG, JPEG, or WebP for image assets. The app preserves existing transparent cutouts and prepares new cutouts for opaque portraits. It checks the portrait filename, without its extension, against the student's full name in that batch. Case, repeated spaces, and underscores count as formatting. A unique close name can match automatically when punctuation or accents differ, or when the first and last names agree and a middle name is omitted or written as an initial. The optional review lists show the Excel name, filename, confidence score, reason, and page. The score measures name similarity. Reordered names, conflicting candidates, and missing matches require a designer to pick a portrait from the batch. Name logos after the exact company name. Optional `Photo File` and `Logo File` columns can specify an exact filename or a relative path inside its source folder for existing workbooks. The page manifest records the company, portrait file, matching method, and the score and reason for automatic similar-name matches.
+Use PNG, JPEG, or WebP for image assets. The app preserves existing transparent cutouts and prepares new cutouts for opaque portraits. It checks the portrait filename, without its extension, against the student's full name in that batch. Case, repeated spaces, and underscores count as formatting. One unambiguous candidate scoring at least 86% can match automatically. Common examples are punctuation or accent differences, omitted middle names, and middle initials. The optional review list shows the Excel name, filename, confidence score, reason, and page. The score measures name similarity. A lower score, conflicting candidates, or no match requires a manual selection or exclusion. Name logos after the exact company name. Optional `Photo File` and `Logo File` columns can specify an exact filename or a relative path inside its source folder for existing workbooks. The page manifest records the company, portrait file, matching method, and the score and reason for automatic similar-name matches.
 
 ## Feasibility and costs
 
@@ -75,7 +76,7 @@ Sources [MediaPipe Image Segmenter](https://developers.google.com/edge/mediapipe
 | Wrong data | Required values from formatted workbook cells, conflicting-batch and duplicate-ID checks, and row/page provenance. A wrong value in the source workbook or a correctly labelled file containing the wrong person still requires human verification. |
 | Long text and missing glyphs | Measure by embedded font, wrap into allowed lines, and reduce to the readable minimum. Block fields that cannot fit or use unsupported glyphs. |
 | Image overflow | Trim alpha margins, preserve aspect ratio, fit inside the frame, and route new cutouts through template review. Unusable masks block export. |
-| Partial output | A blocking issue prevents final download. Successful jobs require page count to equal input row count, and record workbook, template, and image hashes. |
+| Partial output | A blocking issue on an included row prevents final download. The page count must equal the number of included rows. Any explicit exclusions are recorded alongside the workbook, template, and image hashes. |
 
 ## Production path to 5,000 real portraits
 

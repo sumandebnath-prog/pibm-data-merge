@@ -21,6 +21,7 @@ const required = ['name', 'company', 'role', 'sector', 'package', 'course', 'spe
 export const clean = (value) => String(value ?? '').trim()
 export const key = (value) => clean(value).normalize('NFKC').toLowerCase()
 export const studentNameKey = (value) => key(value).replace(/[\s_]+/gu, ' ').trim()
+export const studentRowId = ({ sheet, row }) => JSON.stringify([sheet, row])
 export const displayText = (value) => clean(value).replace(/\s+/gu, ' ')
 
 function batchRange(value) {

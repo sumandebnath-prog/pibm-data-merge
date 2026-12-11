@@ -1,9 +1,9 @@
-import { key, studentNameKey } from './workbook.js'
+import { key, studentNameKey, studentRowId } from './workbook.js'
 
 const imagePattern = /\.(png|jpe?g|webp)$/i
 const photoName = (asset) => asset.name.replace(imagePattern, '')
 const assetKeys = (asset) => [asset.path, asset.name, photoName(asset)].map(key)
-const minimumAutomaticConfidence = 86
+export const MINIMUM_AUTOMATIC_CONFIDENCE = 86
 
 export function assetsIndex(entries, keysFor = assetKeys) {
   const index = new Map()
@@ -17,8 +17,7 @@ export function assetsIndex(entries, keysFor = assetKeys) {
   return index
 }
 
-export const issue = (row, message) => ({ sheet: row.sheet, row: row.row, roll: row.roll, name: row.name, batch: row.batch, message })
-const rowId = (row) => JSON.stringify([row.sheet, row.row])
+export const issue = (row, message) => ({ rowId: studentRowId(row), sheet: row.sheet, row: row.row, roll: row.roll, name: row.name, batch: row.batch, message })
 const portraitChoiceId = (asset) => asset.source === 'drive'
   ? JSON.stringify(['drive', asset.id, asset.version])
   : JSON.stringify(['local', asset.path, asset.file.size, asset.file.lastModified])
@@ -113,7 +112,7 @@ function reviewIssue(row, candidates, message) {
   return {
     ...issue(row, message),
     review: {
-      rowId: rowId(row),
+      rowId: studentRowId(row),
       choices: describeFiles(shortlist.map(({ asset }) => asset)).map((choice, i) => {
         const { confidence, reason } = shortlist[i]
         return { ...choice, confidence, reason }
@@ -122,9 +121,10 @@ function reviewIssue(row, candidates, message) {
   }
 }
 
-export function planPortraits(rows, sources, photoChoices) {
+export function planPortraits(rows, sources, photoChoices, identityRows = rows) {
   const rowsByBatch = new Map()
-  for (const row of rows) {
+  // The portrait may still belong to an excluded student. Keep all names in the ambiguity check.
+  for (const row of identityRows) {
     const batch = key(row.batch)
     if (!rowsByBatch.has(batch)) rowsByBatch.set(batch, [])
     rowsByBatch.get(batch).push(row)
@@ -157,7 +157,7 @@ export function planPortraits(rows, sources, photoChoices) {
       ? [...relatedNames(index.photoParts, row.name)].map(({ entry, ...match }) => ({ asset: entry, ...match }))
         .sort((a, b) => b.confidence - a.confidence || a.asset.path.localeCompare(b.asset.path))
       : exact.map((asset) => ({ asset }))
-    const savedChoice = photoChoices.get(rowId(row))
+    const savedChoice = photoChoices.get(studentRowId(row))
     const best = candidates[0]
     let problem
     if (savedChoice && !index.byId.has(savedChoice)) {
@@ -168,7 +168,7 @@ export function planPortraits(rows, sources, photoChoices) {
           : 'No clear name match in this batch folder. Choose the correct portrait if it is present.'
       } else if (candidates.length > 1 || (!row.photoFile && index.nameCounts.get(exactName) > 1)) {
         problem = 'More than one student or portrait fits this name. Choose the correct portrait.'
-      } else if (approximate && best.confidence < minimumAutomaticConfidence) {
+      } else if (approximate && best.confidence < MINIMUM_AUTOMATIC_CONFIDENCE) {
         problem = best.reason + ' Choose the portrait if you can confirm it belongs to this student.'
       } else if (approximate && matchesAnotherStudent(index.rowParts, photoName(best.asset), row)) {
         problem = 'This photo name also fits another student in this batch. Choose the correct portrait.'
@@ -198,7 +198,7 @@ export function planPortraits(rows, sources, photoChoices) {
     const planned = portraits.get(row)
     if (planned?.match !== 'similar name') return []
     return [{
-      ...issue(row, planned.reason), page: index + 1, rowId: rowId(row),
+      ...issue(row, planned.reason), page: index + 1,
       photo: planned.portrait.path, photoId: portraitChoiceId(planned.portrait), confidence: planned.confidence,
     }]
   })

@@ -1,6 +1,6 @@
-import { parseWorkbook, key } from './workbook.js'
+import { parseWorkbook, key, studentRowId } from './workbook.js'
 import { listDriveFolder } from './drive.js'
-import { planPortraits } from './portrait-matching.js'
+import { MINIMUM_AUTOMATIC_CONFIDENCE, planPortraits } from './portrait-matching.js'
 import { preparePlacementPdf, previewMatchedPlacement, previewPlacementPage, savePlacementPdf, sha256 } from './render.js'
 
 let workbook
@@ -107,21 +107,33 @@ self.onmessage = async ({ data }) => {
       workbook = parseWorkbook(bytes, data.defaultBatch)
       workbookHash = await sha256(bytes)
       const { rows, ...summary } = workbook
-      self.postMessage({ type: 'workbook', ...summary, count: rows.length })
+      self.postMessage({ type: 'workbook', ...summary, count: rows.length, minimumConfidence: MINIMUM_AUTOMATIC_CONFIDENCE })
       return
     }
     if (data.action !== 'generate' || !workbook || workbook.issues.length) throw new Error('Import a workbook that passes validation first.')
     if (!data.date) throw new Error('Enter the results cutoff label.')
-    progress(0, workbook.rows.length, 'Indexing asset folders')
+    const excludedIds = new Set(data.excludedRowIds)
+    const rows = [], excludedStudents = []
+    for (const row of workbook.rows) {
+      if (excludedIds.has(studentRowId(row))) {
+        excludedStudents.push({ sheet: row.sheet, row: row.row, batch: row.batch, studentName: row.name, studentId: row.roll || null })
+      } else {
+        rows.push(row)
+      }
+    }
+    if (excludedStudents.length !== excludedIds.size) throw new Error('An excluded row no longer belongs to this workbook. Re-import the workbook and review the rows.')
+    if (!rows.length) throw new Error('Restore at least one student to build a PDF.')
+    const includedBatches = new Set(rows.map(({ batch }) => key(batch)))
+    progress(0, rows.length, 'Indexing asset folders')
     const sources = []
     for (const batch of workbook.batches) {
+      if (!includedBatches.has(key(batch))) continue
       const descriptor = data.sources.find((source) => key(source.batch) === key(batch))
       if (!descriptor) throw new Error('Missing portrait source for batch ' + batch + '.')
       sources.push({ batch, assets: await loadSource(descriptor) })
     }
     const logoAssets = await loadSource(data.logos)
-    const { rows } = workbook
-    const { matches, reviewFiles, portraits, issues } = planPortraits(rows, sources, data.photoChoices)
+    const { matches, reviewFiles, portraits, issues } = planPortraits(rows, sources, data.photoChoices, workbook.rows)
     const date = data.date
     const result = issues.length ? { issues } : await preparePlacementPdf({ rows, portraits, logoAssets, date, workbookHash }, progress)
     const matchPages = new Map(matches.map((match) => {
@@ -134,9 +146,14 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ type: 'issues', issues: result.issues })
       return
     }
+    result.manifest.workbookStudentCount = workbook.rows.length
+    result.manifest.excludedStudents = excludedStudents
     const entries = result.manifest.pages
       .filter((page) => page.portraitBackground === 'removed')
-      .map(({ page, studentName, batch, portrait }) => ({ page, studentName, batch, portrait, decision: 'pending' }))
+      .map(({ page, studentName, sheet, row, batch, studentId, portrait }) => ({
+        page, studentName, sheet, row, batch, roll: studentId, portrait,
+        rowId: studentRowId({ sheet, row }), decision: 'pending',
+      }))
     if (entries.length) {
       pendingReview = {
         ...result, id: ++nextReviewId,

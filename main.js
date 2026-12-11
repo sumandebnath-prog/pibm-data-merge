@@ -12,6 +12,7 @@ let currentIssues = []
 let issuePage = 0
 let currentMatches = []
 let matchPage = 0
+let excludedPage = 0
 let reviewFiles = new Map()
 let cutoutReview
 let finishedPdf
@@ -21,6 +22,7 @@ let matchPreview
 let nextMatchRequest = 0
 const issuePageSize = 30
 const photoChoices = new Map()
+const excludedStudents = new Map()
 const downloadUrls = new Set()
 
 function resetDownloads() {
@@ -48,13 +50,67 @@ const searchKey = (value) => value.trim().normalize('NFKC').toLowerCase()
 function choosePhoto(rowId, id) {
   if (id) photoChoices.set(rowId, id)
   else photoChoices.delete(rowId)
+  invalidateBuild('Portrait choice updated. Select Check and build PDF to apply it.')
+}
+
+function invalidateBuild(message) {
   discardReview()
   clearCutoutReview()
   resetDownloads()
-  $('jobStatus').textContent = 'Portrait choice updated. Select Check and build PDF to apply it.'
+  $('jobStatus').textContent = message
   renderIssuePage()
   renderMatchPage()
 }
+
+function exclusionButton(entry, restore = false) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'secondary'
+  button.dataset.studentSelection = ''
+  button.textContent = restore ? 'Restore student' : 'Exclude from PDF'
+  const name = entry.name || entry.studentName
+  button.setAttribute('aria-label', restore ? 'Restore ' + name : 'Exclude ' + name + ' from PDF')
+  button.disabled = busy
+  button.onclick = () => setExclusion(entry, !restore)
+  return button
+}
+
+function setExclusion(entry, exclude) {
+  if (busy || !entry.rowId) return
+  if (exclude) excludedStudents.set(entry.rowId, entry)
+  else excludedStudents.delete(entry.rowId)
+  const name = entry.name || entry.studentName
+  const change = exclude ? name + ' will be excluded.' : name + ' was restored.'
+  invalidateBuild(change + (includedCount() ? ' Select Check and build PDF to apply it.' : ' Restore at least one student to build a PDF.'))
+  updateBuildButton()
+  renderExcludedStudents()
+}
+
+function renderExcludedStudents() {
+  const entries = [...excludedStudents.values()]
+  excludedPage = withinList(excludedPage, entries.length)
+  const start = excludedPage * issuePageSize
+  const end = Math.min(start + issuePageSize, entries.length)
+  $('excludedStudents').hidden = !entries.length
+  $('excludedCount').textContent = entries.length ? entries.length.toLocaleString() + ' of ' + studentCount.toLocaleString()
+    + ' students excluded from this PDF.' : ''
+  $('excludedNavigation').hidden = entries.length <= issuePageSize
+  $('previousExcluded').disabled = excludedPage === 0
+  $('nextExcluded').disabled = end >= entries.length
+  $('excludedList').replaceChildren(...entries.slice(start, end).map((entry) => {
+    const item = document.createElement('li')
+    const name = document.createElement('strong')
+    name.textContent = entry.name || entry.studentName
+    const location = document.createElement('p')
+    location.textContent = [entry.batch && 'Batch ' + entry.batch, entry.sheet, 'row ' + entry.row, entry.roll].filter(Boolean).join(' · ')
+    item.append(name, location, exclusionButton(entry, true))
+    return item
+  }))
+}
+
+const withinList = (page, count) => Math.min(page, Math.max(0, Math.ceil(count / issuePageSize) - 1))
+$('previousExcluded').onclick = () => { excludedPage--; renderExcludedStudents() }
+$('nextExcluded').onclick = () => { excludedPage++; renderExcludedStudents() }
 
 function photoPicker(batch, rowId, automaticChoice) {
   const files = reviewFiles.get(searchKey(batch)) || []
@@ -107,16 +163,20 @@ function photoPicker(batch, rowId, automaticChoice) {
 }
 
 function renderIssuePage() {
+  const issues = currentIssues.filter((issue) => !excludedStudents.has(issue.rowId))
+  issuePage = withinList(issuePage, issues.length)
   const start = issuePage * issuePageSize
-  const end = Math.min(start + issuePageSize, currentIssues.length)
-  $('issuesCount').textContent = currentIssues.length
-    ? currentIssues.length.toLocaleString() + ' blocking issue(s). Showing ' + (start + 1) + '–' + end + '.'
+  const end = Math.min(start + issuePageSize, issues.length)
+  $('issues').hidden = !issues.length
+  $('reviewHint').hidden = !issues.some((issue) => issue.review)
+  $('issuesCount').textContent = issues.length
+    ? issues.length.toLocaleString() + ' blocking issue(s). Showing ' + (start + 1) + '–' + end + '.'
     : ''
   $('issueList').start = start + 1
-  $('issueNavigation').hidden = currentIssues.length <= issuePageSize
+  $('issueNavigation').hidden = issues.length <= issuePageSize
   $('previousIssues').disabled = issuePage === 0
-  $('nextIssues').disabled = end >= currentIssues.length
-  $('issueList').replaceChildren(...currentIssues.slice(start, end).map((issue) => {
+  $('nextIssues').disabled = end >= issues.length
+  $('issueList').replaceChildren(...issues.slice(start, end).map((issue) => {
     const item = document.createElement('li')
     const where = [issue.sheet, issue.row && 'row ' + issue.row, issue.batch, issue.name, issue.roll].filter(Boolean)
     item.textContent = (where.length ? where.join(' · ') + ' — ' : '') + issue.message
@@ -141,6 +201,7 @@ function renderIssuePage() {
       if (savedFile) item.append(choiceNote(savedFile.label, rowId))
       item.append(photoPicker(issue.batch, rowId))
     }
+    if (issue.rowId) item.append(' ', exclusionButton(issue))
     return item
   }))
 }
@@ -151,8 +212,6 @@ $('nextIssues').onclick = () => { issuePage++; renderIssuePage() }
 function showIssues(issues) {
   currentIssues = issues
   issuePage = 0
-  $('issues').hidden = !issues.length
-  $('reviewHint').hidden = !issues.some((issue) => issue.review)
   renderIssuePage()
   if (issues.length) addDownload('report', JSON.stringify(issues.map(({ sheet, row, roll, name, batch, message, review }) =>
     ({ sheet, row, roll, name, batch, message, matchingFiles: review?.choices.map(({ label }) => label) })), null, 2), 'application/json')
@@ -171,15 +230,18 @@ function choiceNote(filename, rowId) {
 }
 
 function renderMatchPage() {
+  const matches = currentMatches.filter((match) => !excludedStudents.has(match.rowId))
+  matchPage = withinList(matchPage, matches.length)
   const start = matchPage * issuePageSize
-  const end = Math.min(start + issuePageSize, currentMatches.length)
-  $('photoMatchesCount').textContent = currentMatches.length
-    ? currentMatches.length.toLocaleString() + (currentMatches.length === 1 ? ' similar match' : ' similar matches')
+  const end = Math.min(start + issuePageSize, matches.length)
+  $('photoMatches').hidden = !matches.length
+  $('photoMatchesCount').textContent = matches.length
+    ? matches.length.toLocaleString() + (matches.length === 1 ? ' similar match' : ' similar matches')
       + ' · Showing ' + (start + 1) + '–' + end : ''
-  $('photoMatchNavigation').hidden = currentMatches.length <= issuePageSize
+  $('photoMatchNavigation').hidden = matches.length <= issuePageSize
   $('previousPhotoMatches').disabled = matchPage === 0
-  $('nextPhotoMatches').disabled = end >= currentMatches.length
-  $('photoMatchList').replaceChildren(...currentMatches.slice(start, end).map((match) => {
+  $('nextPhotoMatches').disabled = end >= matches.length
+  $('photoMatchList').replaceChildren(...matches.slice(start, end).map((match) => {
     const item = document.createElement('li')
     const details = document.createElement('dl')
     const values = [
@@ -209,6 +271,7 @@ function renderMatchPage() {
     const savedFile = reviewFiles.get(searchKey(match.batch))?.find(({ id }) => id === photoChoices.get(match.rowId))
     if (savedFile) item.append(choiceNote(savedFile.label, match.rowId))
     item.append(photoPicker(match.batch, match.rowId, match.photoId))
+    item.append(exclusionButton(match))
     return item
   }))
   updateMatchPreviewButtons()
@@ -288,7 +351,6 @@ function showPhotoMatches(matches = [], files = new Map(), reviewId, draft = fal
   reviewFiles = files
   matchReviewId = reviewId
   draftMatchReview = draft
-  $('photoMatches').hidden = !matches.length
   renderMatchPage()
 }
 
@@ -315,10 +377,16 @@ function setupSources(batchNames) {
   $('logoSource').replaceChildren(folderFields('Shared company logos', 'Match the company name exactly or set Logo File in Excel.'))
 }
 
+const includedCount = () => studentCount - excludedStudents.size
+
+function updateBuildButton() {
+  $('generate').disabled = busy || !validWorkbook || includedCount() < 1
+}
+
 function setBusy(state) {
   busy = state
-  for (const input of document.querySelectorAll('main input, main select')) input.disabled = state
-  $('generate').disabled = state || !validWorkbook
+  for (const control of document.querySelectorAll('main input, main select, main [data-student-selection]')) control.disabled = state
+  updateBuildButton()
   $('cancel').hidden = !state
   if (cutoutReview) updateCutoutControls()
   updateMatchPreviewButtons()
@@ -369,6 +437,7 @@ function requestCutoutPreview(index) {
   cutoutReview.preview = 'loading'
   const entry = cutoutReview.entries[index]
   $('cutoutStudent').selectedIndex = index
+  $('excludeCutout').setAttribute('aria-label', 'Exclude ' + entry.studentName + ' from PDF')
   $('currentCutout').textContent = entry.studentName + ' · Batch ' + entry.batch + ' · PDF page ' + entry.page + ' · ' + entry.portrait
   $('cutoutStatus').textContent = 'Rendering the page preview…'
   $('cutoutPreview').replaceChildren()
@@ -435,6 +504,9 @@ $('nextCutout').onclick = () => requestCutoutPreview(cutoutReview.index + 1)
 $('retryCutout').onclick = () => requestCutoutPreview(cutoutReview.index)
 $('approveCutout').onclick = () => decideCutout(cutoutReview.entries[cutoutReview.index].decision === 'approved' ? 'pending' : 'approved')
 $('replaceCutout').onclick = () => decideCutout('replace')
+$('excludeCutout').onclick = () => {
+  if (cutoutReview) setExclusion(cutoutReview.entries[cutoutReview.index], true)
+}
 $('exportReviewed').onclick = () => {
   if (!cutoutReview || busy || cutoutReview.entries.some((entry) => entry.decision !== 'approved')) return
   setBusy(true)
@@ -480,7 +552,9 @@ function makeWorker() {
     if (data.type === 'workbook') {
       studentCount = data.count
       validWorkbook = !data.issues.length
-      $('generate').disabled = !validWorkbook
+      updateBuildButton()
+      renderExcludedStudents()
+      $('matchConfidencePolicy').textContent = 'A single, unambiguous name match can be selected automatically at ' + data.minimumConfidence + '% or higher. Lower scores require a manual choice.'
       $('workbookStatus').textContent = data.count.toLocaleString() + ' student rows · ' + data.batches.length
         + ' batches' + (data.recognizedSheets.length ? '. Imported sheets: ' + data.recognizedSheets.join(', ') : '')
         + (data.ignoredSheets.length ? '. Skipped sheets: ' + data.ignoredSheets.join(', ') : '')
@@ -497,7 +571,9 @@ function makeWorker() {
     } else if (data.type === 'finished') {
       matchReviewId = undefined
       clearCutoutReview()
+      const excludedCount = data.manifest.excludedStudents.length
       $('jobStatus').textContent = data.manifest.pages.length.toLocaleString() + ' pages passed the quality checks.'
+        + (excludedCount ? ' ' + excludedCount.toLocaleString() + (excludedCount === 1 ? ' student excluded.' : ' students excluded.') : '')
         + (currentMatches.length ? ' Review the similar photo names below.' : '')
       finishedPdf = addDownload('pdf', data.pdf, 'application/pdf')
       addDownload('manifest', JSON.stringify(data.manifest, null, 2), 'application/json')
@@ -521,12 +597,14 @@ function makeWorker() {
   return active
 }
 
-function importWorkbook() {
+function importWorkbook(keepExclusions = false) {
   const file = $('workbook').files[0]
   if (!file || busy) return
   worker?.terminate()
   worker = makeWorker()
   photoChoices.clear()
+  if (!keepExclusions) excludedStudents.clear()
+  renderExcludedStudents()
   clearCutoutReview()
   resetDownloads()
   showPhotoMatches()
@@ -540,8 +618,8 @@ function importWorkbook() {
   worker.postMessage({ action: 'import', file, defaultBatch: $('defaultBatch').value })
 }
 
-$('workbook').onchange = importWorkbook
-$('defaultBatch').onchange = importWorkbook
+$('workbook').onchange = () => importWorkbook()
+$('defaultBatch').onchange = () => importWorkbook()
 $('portraitSources').addEventListener('change', () => {
   photoChoices.clear()
   discardGeneratedWork()
@@ -557,15 +635,15 @@ function sourceFrom(container) {
 }
 
 $('generate').onclick = () => {
-  if (!validWorkbook || busy) return
+  if (!validWorkbook || busy || includedCount() < 1) return
   clearCutoutReview()
   resetDownloads()
   showPhotoMatches()
   showIssues([])
   setBusy(true)
-  $('jobStatus').textContent = 'Preparing ' + studentCount.toLocaleString() + ' students…'
+  $('jobStatus').textContent = 'Preparing ' + includedCount().toLocaleString() + ' students…'
   worker.postMessage({
-    action: 'generate', date: $('cutoff').value.trim(), photoChoices,
+    action: 'generate', date: $('cutoff').value.trim(), photoChoices, excludedRowIds: [...excludedStudents.keys()],
     sources: [...$('portraitSources').children].map((section, i) => ({ batch: batches[i], ...sourceFrom(section) })),
     logos: sourceFrom($('logoSource').firstElementChild),
   })
@@ -577,5 +655,5 @@ $('cancel').onclick = () => {
   validWorkbook = false
   $('progress').hidden = true
   setBusy(false)
-  importWorkbook()
+  importWorkbook(true)
 }
