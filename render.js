@@ -1,7 +1,7 @@
 import { PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
-import { key, displayText } from './workbook.js'
-import { assetsIndex, issue } from './portrait-matching.js'
+import { displayText } from './workbook.js'
+import { issue } from './portrait-matching.js'
 import { readDriveFile } from './drive.js'
 import { removeBackground } from './cutout.js'
 import templateUrl from './output/pdf/placement-template.pdf?url'
@@ -35,14 +35,6 @@ const documentAssetBudget = 320 * 1024 ** 2
 export function sha256(bytes) {
   return crypto.subtle.digest('SHA-256', bytes).then((hash) =>
     Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join(''))
-}
-
-function exactAsset(index, value, label) {
-  const assets = index?.get(key(value.replace(/\\/g, '/'))) || []
-  if (assets.length !== 1) {
-    throw new Error((assets.length ? 'Ambiguous ' : 'Missing ') + label + ' for “' + value + '”. Use its exact relative filename in Excel if needed.')
-  }
-  return assets[0]
 }
 
 function fitText(value, spec, font, charset) {
@@ -202,18 +194,15 @@ async function loadPlacementDesign() {
   return { templateBytes, document, background, fonts, charsets }
 }
 
-function planPage(row, date, logoIndex, { fonts, charsets }) {
+function planPage(row, date, { fonts, charsets }) {
   const issues = []
-  let logo
-  try { logo = exactAsset(logoIndex, row.logoFile || row.company, 'company logo') }
-  catch (error) { issues.push(issue(row, error.message)) }
   const fits = []
   for (const [name, value] of Object.entries(fieldsFor(row, date))) {
     const spec = layout[name]
     try { fits.push([name, fitText(value, spec, fonts[spec.style], charsets[spec.style])]) }
     catch (error) { issues.push(issue(row, name + ': ' + error.message)) }
   }
-  return { logo, fits, issues }
+  return { fits, issues }
 }
 
 function drawPlacementPage({ document, background, fonts }, fits, portraitImage, logoImage) {
@@ -224,10 +213,12 @@ function drawPlacementPage({ document, background, fonts }, fits, portraitImage,
   for (const [name, fitted] of fits) drawText(page, fitted, layout[name], fonts[layout[name].style])
 }
 
-export async function previewMatchedPlacement({ row, portrait, logoAssets, date }) {
+export async function previewMatchedPlacement({ row, portrait, logoSelection, date }) {
   const design = await loadPlacementDesign()
   const { document } = design
-  const { logo, fits, issues } = planPage(row, date, assetsIndex(logoAssets), design)
+  const { fits, issues } = planPage(row, date, design)
+  const { asset: logo, message } = logoSelection
+  if (message) issues.push(issue(row, message))
   const photo = await prepareImage(portrait, true)
   let logoImage
   if (logo) {
@@ -240,27 +231,21 @@ export async function previewMatchedPlacement({ row, portrait, logoAssets, date 
   return { pdf: await document.save(), notices: issues.map(({ message }) => message) }
 }
 
-export async function preparePlacementPdf({ rows, portraits, logoAssets, date, workbookHash }, progress) {
+export async function preparePlacementPdf({ rows, portraits, logos, date, workbookHash }, progress) {
   const design = await loadPlacementDesign()
   const { document, templateBytes } = design
   const issues = []
-  const logoIndex = assetsIndex(logoAssets)
   const planned = []
-  const companiesByLogo = new Map()
   for (const row of rows) {
-    const { logo, fits, issues: pageIssues } = planPage(row, date, logoIndex, design)
+    const { fits, issues: pageIssues } = planPage(row, date, design)
     issues.push(...pageIssues)
-    if (logo) {
-      const earlier = companiesByLogo.get(logo)
-      if (earlier && key(earlier) !== key(row.company)) issues.push(issue(row, 'This logo file is also assigned to company “' + earlier + '”.'))
-      else companiesByLogo.set(logo, row.company)
-    }
-    planned.push({ row, ...portraits.get(row), logo, fits })
+    planned.push({ row, ...portraits.get(row), logo: logos.get(row), fits })
   }
   if (issues.length) return { issues }
 
   const seenPhotos = new Map()
   const cachedLogos = new Map()
+  const logoErrors = new Map()
   const manifests = []
   const templateHash = await sha256(templateBytes)
   let assetBytesUsed = 0
@@ -270,7 +255,7 @@ export async function preparePlacementPdf({ rows, portraits, logoAssets, date, w
   }
   for (const [index, plan] of planned.entries()) {
     if (index % 25 === 0) progress(index, planned.length, 'Preparing portraits and drawing pages')
-    const { row, portrait, match, confidence, reason, logo, fits } = plan
+    const { row, portrait, match, confidence, reason, logo: { asset: logo, method: logoMatch }, fits } = plan
     let photo
     try {
       photo = await prepareImage(portrait, true)
@@ -293,25 +278,23 @@ export async function preparePlacementPdf({ rows, portraits, logoAssets, date, w
         logoResult = { image: await document.embedPng(prepared.bytes), hash: prepared.sourceHash }
       } catch (error) {
         logoResult = { error: error.message }
+        logoErrors.set(logo, 'Could not use “' + logo.path + '”. ' + error.message)
       }
       cachedLogos.set(logo, logoResult)
     }
-    if (logoResult.error) {
-      issues.push(issue(row, 'Logo ' + logo.path + ': ' + logoResult.error))
-      continue
-    }
+    if (logoResult.error) continue
     reserve(photo.bytes)
     drawPlacementPage(design, fits, await document.embedPng(photo.bytes), logoResult.image)
     manifests.push({
       page: index + 1, sheet: row.sheet, row: row.row, studentId: row.roll || null, studentName: row.name, batch: row.batch,
-      company: row.company, portrait: portrait.path, portraitHash: photo.sourceHash, logo: logo.path, logoHash: logoResult.hash,
+      company: row.company, portrait: portrait.path, portraitHash: photo.sourceHash, logo: logo.path, logoHash: logoResult.hash, logoMatch,
       portraitMatch: match, portraitMatchConfidence: confidence, portraitMatchReason: reason,
       portraitBackground: photo.backgroundRemoved ? 'removed' : 'original transparency',
       cutoutSha256: photo.backgroundRemoved ? await sha256(photo.bytes) : undefined,
       renderedFields: Object.fromEntries(fits.map(([name, fitted]) => [name, fitted.lines.join(' ')])),
     })
   }
-  if (issues.length) return { issues }
+  if (issues.length || logoErrors.size) return { issues, logoErrors }
   if (document.getPageCount() !== rows.length || manifests.length !== rows.length) throw new Error('PDF page count does not match the workbook.')
   document.setTitle('PIBM Placement Results')
   document.setSubject('Generated placement pages')

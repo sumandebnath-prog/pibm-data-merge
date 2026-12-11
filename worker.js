@@ -1,5 +1,6 @@
 import { parseWorkbook, key, studentRowId } from './workbook.js'
 import { listDriveFolder } from './drive.js'
+import { companyLogoReview, planCompanyLogos } from './logo-matching.js'
 import { MINIMUM_AUTOMATIC_CONFIDENCE, planPortraits } from './portrait-matching.js'
 import { preparePlacementPdf, previewMatchedPlacement, previewPlacementPage, savePlacementPdf, sha256 } from './render.js'
 
@@ -66,8 +67,8 @@ async function handleMatchPreview({ reviewId, page, requestId }) {
     const result = await queuePreview(review, async () => {
       if (!current()) return
       if (review.draft) {
-        const { row, portrait } = review.matchPages.get(page)
-        return previewMatchedPlacement({ row, portrait, date: review.date, logoAssets: review.logoAssets })
+        const selected = review.matchPages.get(page)
+        return previewMatchedPlacement({ ...selected, date: review.date })
       }
       return { pdf: await previewPlacementPage(review.document, page) }
     })
@@ -134,16 +135,25 @@ self.onmessage = async ({ data }) => {
     }
     const logoAssets = await loadSource(data.logos)
     const { matches, reviewFiles, portraits, issues } = planPortraits(rows, sources, data.photoChoices, workbook.rows)
+    const logoPlan = planCompanyLogos(rows, logoAssets, data.logoChoices)
+    const hasMissingLogos = [...logoPlan.groups.values()].some((group) => group.message)
     const date = data.date
-    const result = issues.length ? { issues } : await preparePlacementPdf({ rows, portraits, logoAssets, date, workbookHash }, progress)
+    const result = issues.length || hasMissingLogos ? { issues } : await preparePlacementPdf({
+      rows, portraits, logos: logoPlan.byRow, date, workbookHash,
+    }, progress)
+    const logoReview = companyLogoReview(logoPlan, result.logoErrors)
+    self.postMessage({ type: 'logoMatching', ...logoReview })
     const matchPages = new Map(matches.map((match) => {
       const row = rows[match.page - 1]
-      return [match.page, { row, portrait: portraits.get(row).portrait }]
+      const selected = logoPlan.byRow.get(row)
+      const error = result.logoErrors?.get(selected.asset)
+      const logoSelection = error ? { message: error } : selected
+      return [match.page, { row, portrait: portraits.get(row).portrait, logoSelection }]
     }))
     if (result.issues) {
-      if (matches.length) pendingReview = { id: ++nextReviewId, draft: true, matchPages, date, logoAssets }
+      if (matches.length) pendingReview = { id: ++nextReviewId, draft: true, matchPages, date }
       self.postMessage({ type: 'photoMatching', matches, reviewFiles, reviewId: pendingReview?.id, draft: true })
-      self.postMessage({ type: 'issues', issues: result.issues })
+      self.postMessage({ type: 'issues', issues: result.issues, logoIssues: logoReview.entries.some((entry) => entry.message) })
       return
     }
     result.manifest.workbookStudentCount = workbook.rows.length

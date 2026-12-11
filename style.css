@@ -40,6 +40,9 @@ progress{width:100%;margin-top:12px}
 .photo-match-list dt{font-weight:600;color:#42556d}
 .photo-match-list dd{margin:0}
 .photo-match-list .match-preview-button{margin:3px 0}
+#companyLogoList h3{margin:0;font-size:1rem}
+#companyLogoList details>summary{cursor:pointer;color:#0b4e84;font-weight:600}
+#companyLogoList details li{margin:8px 0}
 .photo-match-dialog{width:min(790px,calc(100% - 24px));max-height:calc(100% - 24px);padding:16px;border:1px solid #d3dfea;border-radius:12px;color:#142844;background:white}
 .photo-match-dialog::backdrop{background:#112d50aa}
 .photo-match-dialog-header{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px;overflow-wrap:anywhere}

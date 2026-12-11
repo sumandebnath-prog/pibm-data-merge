@@ -12,6 +12,9 @@ let currentIssues = []
 let issuePage = 0
 let currentMatches = []
 let matchPage = 0
+let logoReviewEntries = []
+let logoReviewFiles = []
+let logoReviewPage = 0
 let excludedPage = 0
 let reviewFiles = new Map()
 let cutoutReview
@@ -23,6 +26,8 @@ let nextMatchRequest = 0
 const issuePageSize = 30
 const photoChoices = new Map()
 const uncheckedPhotoChoices = new Set()
+const logoChoices = new Map()
+const uncheckedLogoChoices = new Set()
 const excludedStudents = new Map()
 const downloadUrls = new Set()
 
@@ -66,6 +71,7 @@ function invalidateBuild(message) {
   $('jobStatus').textContent = message
   renderIssuePage()
   renderMatchPage()
+  renderLogoReview()
 }
 
 function exclusionButton(entry, restore = false) {
@@ -119,11 +125,19 @@ $('previousExcluded').onclick = () => { excludedPage--; renderExcludedStudents()
 $('nextExcluded').onclick = () => { excludedPage++; renderExcludedStudents() }
 
 function photoPicker(batch, rowId, automaticChoice) {
-  const files = reviewFiles.get(searchKey(batch)) || []
+  return assetPicker({
+    files: reviewFiles.get(searchKey(batch)) || [], selected: photoChoices.get(rowId) || automaticChoice,
+    title: automaticChoice ? 'Choose a different photo' : 'Choose a file from this batch',
+    searchLabel: 'Search this batch’s filenames', fieldLabel: 'Portrait file', noun: 'portrait',
+    onSelect: (id) => choosePhoto(rowId, id),
+  })
+}
+
+function assetPicker({ files, selected, title, searchLabel, fieldLabel, noun, onSelect }) {
   if (!files.length) return ''
   const picker = document.createElement('details')
   const summary = document.createElement('summary')
-  summary.textContent = automaticChoice ? 'Choose a different photo' : 'Choose a file from this batch'
+  summary.textContent = title
   picker.className = 'photo-picker'
   picker.append(summary)
   picker.addEventListener('toggle', () => {
@@ -136,21 +150,20 @@ function photoPicker(batch, rowId, automaticChoice) {
     const apply = document.createElement('button')
     apply.type = 'button'
     apply.className = 'secondary'
-    apply.textContent = 'Use selected portrait'
+    apply.textContent = 'Use selected ' + noun
     apply.disabled = true
     const field = (name, control) => {
       const label = document.createElement('label')
       label.append(name, control)
       return label
     }
-    const selected = photoChoices.get(rowId) || automaticChoice
     const update = () => {
       const words = searchKey(search.value).split(/\s+/u)
       const matching = files.filter(({ label }) => words.every((word) => searchKey(label).includes(word)))
       const visible = matching.slice(0, 30)
       const selectedFile = matching.find(({ id }) => id === selected)
       if (selectedFile && !visible.includes(selectedFile)) visible.splice(29, 1, selectedFile)
-      select.replaceChildren(new Option('Choose a portrait', ''), ...visible.map(({ id, label }) => new Option(label, id)))
+      select.replaceChildren(new Option('Choose a ' + noun, ''), ...visible.map(({ id, label }) => new Option(label, id)))
       if (selectedFile) select.value = selected
       hint.textContent = matching.length > 30 ? 'Showing 30 files. Use the search to narrow the list.'
         : matching.length ? '' : 'No files found for this search.'
@@ -160,9 +173,9 @@ function photoPicker(batch, rowId, automaticChoice) {
     search.oninput = update
     select.onchange = () => { apply.disabled = busy || !select.value || select.value === selected }
     apply.onclick = () => {
-      if (!busy && select.value) choosePhoto(rowId, select.value)
+      if (!busy && select.value) onSelect(select.value)
     }
-    picker.append(field('Search this batch’s filenames', search), hint, field('Portrait file', select), apply)
+    picker.append(field(searchLabel, search), hint, field(fieldLabel, select), apply)
     update()
   }, { once: true })
   return picker
@@ -223,8 +236,13 @@ function showIssues(issues) {
   currentIssues = issues
   issuePage = 0
   renderIssuePage()
-  if (issues.length) addDownload('report', JSON.stringify(issues.map(({ sheet, row, roll, name, batch, message, review }) =>
-    ({ sheet, row, roll, name, batch, message, matchingFiles: review?.choices.map(({ label }) => label) })), null, 2), 'application/json')
+  const report = issues.map(({ sheet, row, roll, name, batch, message, review }) =>
+    ({ sheet, row, roll, name, batch, message, matchingFiles: review?.choices.map(({ label }) => label) }))
+  for (const entry of logoReviewEntries) {
+    if (entry.message) report.push({ company: entry.company, message: entry.message, students: entry.students,
+      matchingFiles: logoReviewFiles.filter(({ id }) => entry.candidates.includes(id)).map(({ label }) => label) })
+  }
+  if (report.length) addDownload('report', JSON.stringify(report, null, 2), 'application/json')
 }
 
 function choiceNote(filename, rowId) {
@@ -245,6 +263,113 @@ function reviewStatus(text) {
   marker.textContent = text
   return marker
 }
+
+function chooseLogo(groupId, id) {
+  if (id) logoChoices.set(groupId, id)
+  else logoChoices.delete(groupId)
+  uncheckedLogoChoices.add(groupId)
+  invalidateBuild('Logo choice updated. Select Check and build PDF to apply it.')
+}
+
+function affectedStudents(students) {
+  const panel = document.createElement('details')
+  const summary = document.createElement('summary')
+  summary.textContent = 'Affected students'
+  panel.append(summary)
+  panel.addEventListener('toggle', () => {
+    if (!panel.open) return
+    const search = document.createElement('input')
+    search.type = 'search'
+    search.setAttribute('aria-label', 'Find an affected student')
+    const list = document.createElement('ul')
+    const count = document.createElement('p')
+    const update = () => {
+      const query = searchKey(search.value)
+      const matches = students.filter(({ name }) => searchKey(name).includes(query))
+      count.textContent = matches.length > 30 ? 'Showing 30 students. Search to narrow the list.' : ''
+      list.replaceChildren(...matches.slice(0, 30).map((student) => {
+        const item = document.createElement('li')
+        item.append(student.name + ' · ' + student.sheet + ', row ' + student.row + ' ', exclusionButton(student))
+        return item
+      }))
+    }
+    search.oninput = update
+    panel.append(search, count, list)
+    update()
+  }, { once: true })
+  return panel
+}
+
+function renderLogoReview() {
+  const entries = logoReviewEntries.map((entry) => ({
+    ...entry, students: entry.students.filter((student) => !excludedStudents.has(student.rowId)),
+  })).filter((entry) => !entry.message || entry.students.length)
+  logoReviewPage = withinList(logoReviewPage, entries.length)
+  const start = logoReviewPage * issuePageSize
+  const end = Math.min(start + issuePageSize, entries.length)
+  const blocked = entries.filter((entry) => entry.message && !uncheckedLogoChoices.has(entry.id)).length
+  $('companyLogos').hidden = !entries.length
+  $('companyLogosCount').textContent = entries.length ? blocked + (blocked === 1 ? ' logo needs a choice' : ' logos need a choice')
+    + ' · Showing ' + (start + 1) + '–' + end + ' of ' + entries.length : ''
+  $('companyLogoNavigation').hidden = entries.length <= issuePageSize
+  $('previousCompanyLogos').disabled = logoReviewPage === 0
+  $('nextCompanyLogos').disabled = end >= entries.length
+  $('companyLogoList').replaceChildren(...entries.slice(start, end).map((entry) => {
+    const item = document.createElement('li')
+    const waiting = uncheckedLogoChoices.has(entry.id)
+    const choice = logoChoices.get(entry.id)
+    const selectedFile = logoReviewFiles.find(({ id }) => id === choice)
+    const required = entry.message && !waiting
+    const automatic = !entry.message && !waiting && entry.method !== 'reviewed'
+    item.classList.toggle('review-required', Boolean(required))
+    item.classList.toggle('review-auto', automatic)
+    item.append(reviewStatus(waiting ? 'Selection to recheck' : required ? 'Action required' : automatic ? 'Auto-selected' : 'Selected manually'))
+    const title = document.createElement('h3')
+    title.textContent = entry.company
+    const description = document.createElement('p')
+    const count = entry.message ? entry.students.length : entry.count
+    description.textContent = count + (count === 1 ? ' student' : ' students')
+    if (entry.logo && !waiting) description.textContent += ' · ' + entry.logo
+    if (automatic) description.textContent += ' · ' + entry.method
+    if (waiting && selectedFile) description.textContent += ' · ' + selectedFile.label
+    item.append(title, description)
+    if (required) {
+      const problem = document.createElement('p')
+      problem.textContent = entry.message
+      item.append(problem)
+    }
+    const suggestions = new Set(entry.candidates)
+    const files = suggestions.size ? [
+      ...logoReviewFiles.filter(({ id }) => suggestions.has(id)),
+      ...logoReviewFiles.filter(({ id }) => !suggestions.has(id)),
+    ] : logoReviewFiles
+    item.append(assetPicker({
+      files, selected: choice || (!entry.message ? entry.selectedId : undefined),
+      title: entry.message ? 'Choose a logo from the folder' : 'Choose a different logo',
+      searchLabel: 'Search logo filenames', fieldLabel: 'Logo file', noun: 'logo', onSelect: (id) => chooseLogo(entry.id, id),
+    }))
+    if (choice) {
+      const clear = document.createElement('button')
+      clear.type = 'button'
+      clear.className = 'secondary'
+      clear.textContent = 'Use automatic matching'
+      clear.onclick = () => { if (!busy) chooseLogo(entry.id, '') }
+      item.append(clear)
+    }
+    if (entry.students.length) item.append(affectedStudents(entry.students))
+    return item
+  }))
+}
+
+function showLogoReview(entries = [], files = []) {
+  logoReviewEntries = entries
+  logoReviewFiles = files
+  logoReviewPage = 0
+  renderLogoReview()
+}
+
+$('previousCompanyLogos').onclick = () => { logoReviewPage--; renderLogoReview() }
+$('nextCompanyLogos').onclick = () => { logoReviewPage++; renderLogoReview() }
 
 function renderMatchPage() {
   const matches = currentMatches.filter((match) => !excludedStudents.has(match.rowId))
@@ -304,8 +429,9 @@ function updateMatchPreviewButtons() {
   hint.replaceChildren()
   if (draftMatchReview) {
     const link = document.createElement('a')
-    link.href = '#issues'
-    link.textContent = 'Issues to resolve'
+    const logoOnly = !currentIssues.length && logoReviewEntries.some((entry) => entry.message)
+    link.href = logoOnly ? '#companyLogos' : '#issues'
+    link.textContent = logoOnly ? 'Company logo review' : 'Issues to resolve'
     hint.append('Auto-selected photos are ready to preview. To export the full PDF, check ', link, '.')
   } else {
     hint.textContent = busy ? 'Preparing template previews…' : 'Select Check and build PDF to refresh the previews.'
@@ -394,7 +520,7 @@ function folderFields(name, description) {
 function setupSources(batchNames) {
   batches = batchNames
   $('portraitSources').replaceChildren(...batches.map((batch) => folderFields('Batch ' + batch)))
-  $('logoSource').replaceChildren(folderFields('Shared company logos', 'Match the company name exactly or set Logo File in Excel.'))
+  $('logoSource').replaceChildren(folderFields('Shared company logos', 'Clear filename variations match automatically. Use Company logo review to choose a different file.'))
 }
 
 const includedCount = () => studentCount - excludedStudents.size
@@ -431,6 +557,7 @@ function discardGeneratedWork() {
   clearCutoutReview()
   resetDownloads()
   showPhotoMatches()
+  showLogoReview()
   showIssues([])
   $('jobStatus').textContent = ''
 }
@@ -567,6 +694,10 @@ function makeWorker() {
       showPhotoMatches(data.matches, data.reviewFiles, data.reviewId, data.draft)
       return
     }
+    if (data.type === 'logoMatching') {
+      showLogoReview(data.entries, data.files)
+      return
+    }
     setBusy(false)
     $('progress').hidden = true
     if (data.type === 'workbook') {
@@ -583,8 +714,9 @@ function makeWorker() {
       setupSources(data.batches)
       showIssues(data.issues)
     } else if (data.type === 'issues') {
-      $('jobStatus').textContent = 'Quality checks blocked this export.'
+      $('jobStatus').textContent = 'Quality checks blocked this export.' + (data.logoIssues ? ' See Company logo review.' : '')
       showIssues(data.issues)
+      updateMatchPreviewButtons()
     } else if (data.type === 'reviewCutouts') {
       $('jobStatus').textContent = 'Review the new cutouts below before exporting.'
       reviewCutouts(data)
@@ -624,11 +756,14 @@ function importWorkbook(keepExclusions = false) {
   worker = makeWorker()
   photoChoices.clear()
   uncheckedPhotoChoices.clear()
+  logoChoices.clear()
+  uncheckedLogoChoices.clear()
   if (!keepExclusions) excludedStudents.clear()
   renderExcludedStudents()
   clearCutoutReview()
   resetDownloads()
   showPhotoMatches()
+  showLogoReview()
   showIssues([])
   validWorkbook = false
   $('assets').hidden = true
@@ -646,7 +781,11 @@ $('portraitSources').addEventListener('change', () => {
   uncheckedPhotoChoices.clear()
   discardGeneratedWork()
 })
-$('logoSource').addEventListener('change', discardGeneratedWork)
+$('logoSource').addEventListener('change', () => {
+  logoChoices.clear()
+  uncheckedLogoChoices.clear()
+  discardGeneratedWork()
+})
 $('cutoff').oninput = discardGeneratedWork
 
 function sourceFrom(container) {
@@ -659,14 +798,16 @@ function sourceFrom(container) {
 $('generate').onclick = () => {
   if (!validWorkbook || busy || includedCount() < 1) return
   uncheckedPhotoChoices.clear()
+  uncheckedLogoChoices.clear()
   clearCutoutReview()
   resetDownloads()
   showPhotoMatches()
+  showLogoReview()
   showIssues([])
   setBusy(true)
   $('jobStatus').textContent = 'Preparing ' + includedCount().toLocaleString() + ' students…'
   worker.postMessage({
-    action: 'generate', date: $('cutoff').value.trim(), photoChoices, excludedRowIds: [...excludedStudents.keys()],
+    action: 'generate', date: $('cutoff').value.trim(), photoChoices, logoChoices, excludedRowIds: [...excludedStudents.keys()],
     sources: [...$('portraitSources').children].map((section, i) => ({ batch: batches[i], ...sourceFrom(section) })),
     logos: sourceFrom($('logoSource').firstElementChild),
   })

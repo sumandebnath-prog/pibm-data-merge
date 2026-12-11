@@ -1,26 +1,10 @@
 import { key, studentNameKey, studentRowId } from './workbook.js'
+import { assetChoiceId, assetsIndex, describeFiles, imagePattern, imageStem } from './image-assets.js'
 
-const imagePattern = /\.(png|jpe?g|webp)$/i
-const photoName = (asset) => asset.name.replace(imagePattern, '')
-const assetKeys = (asset) => [asset.path, asset.name, photoName(asset)].map(key)
+const photoName = (asset) => imageStem(asset.name)
 export const MINIMUM_AUTOMATIC_CONFIDENCE = 86
 
-export function assetsIndex(entries, keysFor = assetKeys) {
-  const index = new Map()
-  for (const asset of entries) {
-    if (!imagePattern.test(asset.name)) continue
-    for (const value of new Set(keysFor(asset))) {
-      if (!index.has(value)) index.set(value, [])
-      index.get(value).push(asset)
-    }
-  }
-  return index
-}
-
 export const issue = (row, message) => ({ rowId: studentRowId(row), sheet: row.sheet, row: row.row, roll: row.roll, name: row.name, batch: row.batch, message })
-const portraitChoiceId = (asset) => asset.source === 'drive'
-  ? JSON.stringify(['drive', asset.id, asset.version])
-  : JSON.stringify(['local', asset.path, asset.file.size, asset.file.lastModified])
 
 function nameParts(name) {
   const parts = key(name).normalize('NFD').replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
@@ -98,15 +82,6 @@ function matchesAnotherStudent(index, filename, student) {
   return false
 }
 
-function describeFiles(assets) {
-  const paths = new Map()
-  for (const asset of assets) paths.set(asset.path, (paths.get(asset.path) || 0) + 1)
-  return assets.map((asset) => ({
-    id: portraitChoiceId(asset),
-    label: asset.path + (paths.get(asset.path) > 1 && asset.source === 'drive' ? ' · Drive ID ' + asset.id : ''),
-  }))
-}
-
 function reviewIssue(row, candidates, message) {
   const shortlist = candidates.slice(0, 25)
   return {
@@ -139,7 +114,7 @@ export function planPortraits(rows, sources, photoChoices, identityRows = rows) 
     }
     return [key(batch), {
       photos, nameCounts, files: assetsIndex(photos),
-      byId: new Map(photos.map((asset) => [portraitChoiceId(asset), asset])),
+      byId: new Map(photos.map((asset) => [assetChoiceId(asset), asset])),
       names: assetsIndex(photos, (asset) => [studentNameKey(photoName(asset))]),
       photoParts: partIndex(photos, photoName), rowParts: partIndex(batchRows, (row) => row.name),
     }]
@@ -199,7 +174,7 @@ export function planPortraits(rows, sources, photoChoices, identityRows = rows) 
     if (planned?.match !== 'similar name') return []
     return [{
       ...issue(row, planned.reason), page: index + 1,
-      photo: planned.portrait.path, photoId: portraitChoiceId(planned.portrait), confidence: planned.confidence,
+      photo: planned.portrait.path, photoId: assetChoiceId(planned.portrait), confidence: planned.confidence,
     }]
   })
   const reviewBatches = new Set([...issues, ...matches].map(({ batch }) => key(batch)))
