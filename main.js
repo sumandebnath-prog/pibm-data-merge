@@ -22,6 +22,7 @@ let matchPreview
 let nextMatchRequest = 0
 const issuePageSize = 30
 const photoChoices = new Map()
+const uncheckedPhotoChoices = new Set()
 const excludedStudents = new Map()
 const downloadUrls = new Set()
 
@@ -48,8 +49,13 @@ function addDownload(id, contents, type) {
 const searchKey = (value) => value.trim().normalize('NFKC').toLowerCase()
 
 function choosePhoto(rowId, id) {
-  if (id) photoChoices.set(rowId, id)
-  else photoChoices.delete(rowId)
+  if (id) {
+    photoChoices.set(rowId, id)
+    uncheckedPhotoChoices.add(rowId)
+  } else {
+    photoChoices.delete(rowId)
+    uncheckedPhotoChoices.delete(rowId)
+  }
   invalidateBuild('Portrait choice updated. Select Check and build PDF to apply it.')
 }
 
@@ -178,8 +184,12 @@ function renderIssuePage() {
   $('nextIssues').disabled = end >= issues.length
   $('issueList').replaceChildren(...issues.slice(start, end).map((issue) => {
     const item = document.createElement('li')
+    const waitingForCheck = issue.review && uncheckedPhotoChoices.has(issue.rowId)
+    item.classList.toggle('review-required', !waitingForCheck)
     const where = [issue.sheet, issue.row && 'row ' + issue.row, issue.batch, issue.name, issue.roll].filter(Boolean)
-    item.textContent = (where.length ? where.join(' · ') + ' — ' : '') + issue.message
+    const message = document.createElement('p')
+    message.textContent = (where.length ? where.join(' · ') + ' — ' : '') + issue.message
+    item.append(reviewStatus(waitingForCheck ? 'Selection to recheck' : 'Action required'), message)
     if (issue.review) {
       const { rowId, choices } = issue.review
       const label = document.createElement('label')
@@ -229,6 +239,13 @@ function choiceNote(filename, rowId) {
   return note
 }
 
+function reviewStatus(text) {
+  const marker = document.createElement('strong')
+  marker.className = 'review-status'
+  marker.textContent = text
+  return marker
+}
+
 function renderMatchPage() {
   const matches = currentMatches.filter((match) => !excludedStudents.has(match.rowId))
   matchPage = withinList(matchPage, matches.length)
@@ -243,6 +260,9 @@ function renderMatchPage() {
   $('nextPhotoMatches').disabled = end >= matches.length
   $('photoMatchList').replaceChildren(...matches.slice(start, end).map((match) => {
     const item = document.createElement('li')
+    const waitingForCheck = uncheckedPhotoChoices.has(match.rowId)
+    item.classList.toggle('review-auto', !waitingForCheck)
+    item.append(reviewStatus(waitingForCheck ? 'Selection to recheck' : 'Auto-selected'))
     const details = document.createElement('dl')
     const values = [
       ['Name in Excel', match.name],
@@ -603,6 +623,7 @@ function importWorkbook(keepExclusions = false) {
   worker?.terminate()
   worker = makeWorker()
   photoChoices.clear()
+  uncheckedPhotoChoices.clear()
   if (!keepExclusions) excludedStudents.clear()
   renderExcludedStudents()
   clearCutoutReview()
@@ -622,6 +643,7 @@ $('workbook').onchange = () => importWorkbook()
 $('defaultBatch').onchange = () => importWorkbook()
 $('portraitSources').addEventListener('change', () => {
   photoChoices.clear()
+  uncheckedPhotoChoices.clear()
   discardGeneratedWork()
 })
 $('logoSource').addEventListener('change', discardGeneratedWork)
@@ -636,6 +658,7 @@ function sourceFrom(container) {
 
 $('generate').onclick = () => {
   if (!validWorkbook || busy || includedCount() < 1) return
+  uncheckedPhotoChoices.clear()
   clearCutoutReview()
   resetDownloads()
   showPhotoMatches()

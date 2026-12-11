@@ -27,10 +27,15 @@ button,.button{font:inherit;background:#0b4e84;border:1px solid #0b4e84;color:wh
 button:disabled{opacity:.55;cursor:default}
 :focus-visible{outline:3px solid #bd6900;outline-offset:2px}
 progress{width:100%;margin-top:12px}
-#issueList{color:#822f21;overflow-wrap:anywhere;padding-left:22px}
+#issueList{display:grid;gap:10px;padding-left:22px}
 #issueList label{color:#142844;margin:6px 0 12px;max-width:38rem}
 .photo-match-list{list-style:none;padding:0;display:grid;gap:10px}
-.photo-match-list>li{border:1px solid #d3dfea;border-radius:8px;padding:11px 13px;overflow-wrap:anywhere}
+#issueList>li,.photo-match-list>li{border:1px solid #d3dfea;border-radius:8px;padding:11px 13px;overflow-wrap:anywhere}
+.review-auto{--review-fill:#f0faf3;--review-border:#a9d7b7;--review-edge:#25804a;--review-chip:#d9f1e0;--review-text:#1b5d37}
+.review-required{--review-fill:#fff3f2;--review-border:#edb7b2;--review-edge:#bf3933;--review-chip:#fbe0de;--review-text:#8b2926}
+#issueList>li.review-required,.photo-match-list>li.review-auto{background:var(--review-fill);border-color:var(--review-border);border-inline-start:4px solid var(--review-edge)}
+.review-status{display:inline-block;margin-bottom:6px;border-radius:5px;padding:2px 7px;font-size:.87rem;background:var(--review-chip,#edf3fa);color:var(--review-text,#314a64)}
+#issueList>li>p:first-of-type{margin-top:0}
 .photo-match-list dl{margin:0;display:grid;gap:2px 12px;grid-template-columns:max-content minmax(0,1fr)}
 .photo-match-list dt{font-weight:600;color:#42556d}
 .photo-match-list dd{margin:0}
