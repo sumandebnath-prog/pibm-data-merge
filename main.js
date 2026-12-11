@@ -10,6 +10,9 @@ let busy = false
 let batches = []
 let currentIssues = []
 let issuePage = 0
+let currentMatches = []
+let matchPage = 0
+let reviewFiles = new Map()
 let cutoutReview
 const issuePageSize = 30
 const photoChoices = new Map()
@@ -29,6 +32,64 @@ function addDownload(id, contents, type) {
   downloadUrls.add(url)
   $(id).href = url
   $(id).hidden = false
+}
+
+const searchKey = (value) => value.trim().normalize('NFKC').toLowerCase()
+
+function choosePhoto(rowId, id) {
+  if (id) photoChoices.set(rowId, id)
+  else photoChoices.delete(rowId)
+  if (cutoutReview) worker?.postMessage({ action: 'discardCutouts' })
+  clearCutoutReview()
+  resetDownloads()
+  $('jobStatus').textContent = 'Portrait choice updated. Select Check and build PDF to apply it.'
+  renderIssuePage()
+  renderMatchPage()
+}
+
+function photoPicker(batch, rowId) {
+  const files = reviewFiles.get(searchKey(batch)) || []
+  if (!files.length) return ''
+  const picker = document.createElement('details')
+  const summary = document.createElement('summary')
+  summary.textContent = 'Choose a file from this batch'
+  picker.className = 'photo-picker'
+  picker.append(summary)
+  picker.addEventListener('toggle', () => {
+    if (!picker.open) return
+    const search = document.createElement('input')
+    search.type = 'search'
+    const select = document.createElement('select')
+    const hint = document.createElement('p')
+    hint.setAttribute('role', 'status')
+    const apply = document.createElement('button')
+    apply.type = 'button'
+    apply.className = 'secondary'
+    apply.textContent = 'Use selected portrait'
+    apply.disabled = true
+    const field = (name, control) => {
+      const label = document.createElement('label')
+      label.append(name, control)
+      return label
+    }
+    const update = () => {
+      const words = searchKey(search.value).split(/\s+/u)
+      const matching = files.filter(({ label }) => words.every((word) => searchKey(label).includes(word)))
+      select.replaceChildren(new Option('Choose a portrait', ''), ...matching.slice(0, 30).map(({ id, label }) => new Option(label, id)))
+      hint.textContent = matching.length > 30 ? 'Showing 30 files. Use the search to narrow the list.'
+        : matching.length ? '' : 'No files found for this search.'
+      select.disabled = busy || !matching.length
+      apply.disabled = true
+    }
+    search.oninput = update
+    select.onchange = () => { apply.disabled = busy || !select.value }
+    apply.onclick = () => {
+      if (!busy && select.value) choosePhoto(rowId, select.value)
+    }
+    picker.append(field('Search this batch’s filenames', search), hint, field('Portrait file', select), apply)
+    update()
+  }, { once: true })
+  return picker
 }
 
 function renderIssuePage() {
@@ -51,15 +112,20 @@ function renderIssuePage() {
       label.textContent = 'Choose portrait for ' + issue.name + ' (row ' + issue.row + ')'
       const select = document.createElement('select')
       select.add(new Option('Choose a matching file', ''))
-      for (const choice of choices) select.add(new Option(choice.label, choice.id))
+      for (const choice of choices) select.add(new Option(choice.label + (choice.confidence ? ' · ' + choice.confidence + '% name match' : ''), choice.id))
       const savedChoice = photoChoices.get(rowId)
       if (choices.some((choice) => choice.id === savedChoice)) select.value = savedChoice
       select.onchange = () => {
-        if (select.value) photoChoices.set(rowId, select.value)
-        else photoChoices.delete(rowId)
+        if (select.value) choosePhoto(rowId, select.value)
+        else if (savedChoice) choosePhoto(rowId, '')
       }
-      label.append(select)
-      item.append(label)
+      if (choices.length) {
+        label.append(select)
+        item.append(label)
+      }
+      const savedFile = reviewFiles.get(searchKey(issue.batch))?.find(({ id }) => id === savedChoice)
+      if (savedFile) item.append(choiceNote(savedFile.label, rowId))
+      item.append(photoPicker(issue.batch, rowId))
     }
     return item
   }))
@@ -77,6 +143,65 @@ function showIssues(issues) {
   if (issues.length) addDownload('report', JSON.stringify(issues.map(({ sheet, row, roll, name, batch, message, review }) =>
     ({ sheet, row, roll, name, batch, message, matchingFiles: review?.choices.map(({ label }) => label) })), null, 2), 'application/json')
 }
+
+function choiceNote(filename, rowId) {
+  const note = document.createElement('p')
+  note.textContent = 'Selected for the next build: ' + filename
+  const clear = document.createElement('button')
+  clear.type = 'button'
+  clear.className = 'secondary'
+  clear.textContent = 'Clear selection'
+  clear.onclick = () => { if (!busy) choosePhoto(rowId, '') }
+  note.append(' ', clear)
+  return note
+}
+
+function renderMatchPage() {
+  const start = matchPage * issuePageSize
+  const end = Math.min(start + issuePageSize, currentMatches.length)
+  $('photoMatchesCount').textContent = currentMatches.length
+    ? currentMatches.length.toLocaleString() + (currentMatches.length === 1 ? ' similar match' : ' similar matches')
+      + ' · Showing ' + (start + 1) + '–' + end : ''
+  $('photoMatchNavigation').hidden = currentMatches.length <= issuePageSize
+  $('previousPhotoMatches').disabled = matchPage === 0
+  $('nextPhotoMatches').disabled = end >= currentMatches.length
+  $('photoMatchList').replaceChildren(...currentMatches.slice(start, end).map((match) => {
+    const item = document.createElement('li')
+    const details = document.createElement('dl')
+    const values = [
+      ['Name in Excel', match.name],
+      ['Photo filename', match.photo],
+      ['Confidence', match.confidence + '%'],
+    ]
+    for (const [label, value] of values) {
+      const term = document.createElement('dt')
+      const description = document.createElement('dd')
+      term.textContent = label
+      description.textContent = value
+      details.append(term, description)
+    }
+    const reason = document.createElement('p')
+    reason.textContent = match.message
+    const location = document.createElement('p')
+    location.textContent = 'Batch ' + match.batch + ' · ' + match.sheet + ', row ' + match.row + ' · PDF page ' + match.page
+    item.append(details, reason, location)
+    const savedFile = reviewFiles.get(searchKey(match.batch))?.find(({ id }) => id === photoChoices.get(match.rowId))
+    if (savedFile) item.append(choiceNote(savedFile.label, match.rowId))
+    item.append(photoPicker(match.batch, match.rowId))
+    return item
+  }))
+}
+
+function showPhotoMatches(matches = [], files = new Map()) {
+  currentMatches = matches
+  matchPage = 0
+  reviewFiles = files
+  $('photoMatches').hidden = !matches.length
+  renderMatchPage()
+}
+
+$('previousPhotoMatches').onclick = () => { matchPage--; renderMatchPage() }
+$('nextPhotoMatches').onclick = () => { matchPage++; renderMatchPage() }
 
 function folderFields(name, description) {
   const section = document.createElement('fieldset')
@@ -117,6 +242,7 @@ function discardGeneratedWork() {
   if (cutoutReview) worker?.postMessage({ action: 'discardCutouts' })
   clearCutoutReview()
   resetDownloads()
+  showPhotoMatches()
   showIssues([])
   $('jobStatus').textContent = ''
 }
@@ -236,6 +362,10 @@ function makeWorker() {
       updateCutoutControls()
       return
     }
+    if (data.type === 'photoMatching') {
+      showPhotoMatches(data.matches, data.reviewFiles)
+      return
+    }
     setBusy(false)
     $('progress').hidden = true
     if (data.type === 'workbook') {
@@ -258,6 +388,7 @@ function makeWorker() {
     } else if (data.type === 'finished') {
       clearCutoutReview()
       $('jobStatus').textContent = data.manifest.pages.length.toLocaleString() + ' pages passed the quality checks.'
+        + (currentMatches.length ? ' Review the similar photo names below.' : '')
       addDownload('pdf', data.pdf, 'application/pdf')
       addDownload('manifest', JSON.stringify(data.manifest, null, 2), 'application/json')
     } else if (data.type === 'fatal') {
@@ -284,6 +415,7 @@ function importWorkbook() {
   photoChoices.clear()
   clearCutoutReview()
   resetDownloads()
+  showPhotoMatches()
   showIssues([])
   validWorkbook = false
   $('assets').hidden = true
@@ -314,6 +446,7 @@ $('generate').onclick = () => {
   if (!validWorkbook || busy) return
   clearCutoutReview()
   resetDownloads()
+  showPhotoMatches()
   showIssues([])
   setBusy(true)
   $('jobStatus').textContent = 'Preparing ' + studentCount.toLocaleString() + ' students…'

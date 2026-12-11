@@ -1,6 +1,7 @@
 import { PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
-import { key, displayText, studentNameKey } from './workbook.js'
+import { key, displayText } from './workbook.js'
+import { assetsIndex, issue, planPortraits } from './portrait-matching.js'
 import { readDriveFile } from './drive.js'
 import { removeBackground } from './cutout.js'
 import templateUrl from './output/pdf/placement-template.pdf?url'
@@ -28,29 +29,12 @@ const layout = {
 }
 const portraitFrame = { x: 298.9, top: 181.8, width: 239.8, height: 344.6 }
 const logoFrame = { x: 71.5, top: 238.3, width: 204.5, height: 78.9 }
-const imagePattern = /\.(png|jpe?g|webp)$/i
 const inputLimit = 30 * 1024 ** 2
 const documentAssetBudget = 320 * 1024 ** 2
 
 export function sha256(bytes) {
   return crypto.subtle.digest('SHA-256', bytes).then((hash) =>
     Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join(''))
-}
-
-function assetKeys(asset) {
-  return [asset.path, asset.name, asset.name.replace(imagePattern, '')].map(key)
-}
-
-function assetsIndex(entries, keysFor = assetKeys) {
-  const index = new Map()
-  for (const asset of entries) {
-    if (!imagePattern.test(asset.name)) continue
-    for (const value of new Set(keysFor(asset))) {
-      if (!index.has(value)) index.set(value, [])
-      index.get(value).push(asset)
-    }
-  }
-  return index
 }
 
 function exactAsset(index, value, label) {
@@ -201,84 +185,10 @@ async function assetBytes(url) {
 }
 
 const fontUrl = (name) => import.meta.env.BASE_URL.replace(/\/?$/, '/') + 'fonts/SourceSans3-' + name + '.ttf'
-const issue = (row, message) => ({ sheet: row.sheet, row: row.row, roll: row.roll, name: row.name, batch: row.batch, message })
-
-function portraitChoiceId(asset) {
-  return asset.source === 'drive'
-    ? JSON.stringify(['drive', asset.id, asset.version])
-    : JSON.stringify(['local', asset.path, asset.file.size, asset.file.lastModified])
-}
-
-function portraitReview(row, candidates, message) {
-  const paths = new Map()
-  for (const asset of candidates) paths.set(asset.path, (paths.get(asset.path) || 0) + 1)
-  return {
-    ...issue(row, message),
-    review: {
-      rowId: JSON.stringify([row.sheet, row.row]),
-      choices: candidates.map((asset) => ({
-        id: portraitChoiceId(asset),
-        label: asset.path + (paths.get(asset.path) > 1 && asset.source === 'drive' ? ' · Drive ID ' + asset.id : ''),
-      })),
-    },
-  }
-}
-
-function planPortraits(rows, sources, photoChoices) {
-  const photoIndexes = new Map(sources.map(({ batch, assets }) => [key(batch), {
-    files: assetsIndex(assets),
-    names: assetsIndex(assets, (asset) => [studentNameKey(asset.name.replace(imagePattern, ''))]),
-  }]))
-  const nameCounts = new Map()
-  const nameId = (row) => JSON.stringify([key(row.batch), studentNameKey(row.name)])
-  for (const row of rows) {
-    const id = nameId(row)
-    nameCounts.set(id, (nameCounts.get(id) || 0) + 1)
-  }
-
-  const issues = []
-  const portraits = new Map()
-  const claimed = new Map()
-  for (const row of rows) {
-    const index = photoIndexes.get(key(row.batch))
-    const candidates = (row.photoFile
-      ? index?.files.get(key(row.photoFile.replace(/\\/g, '/')))
-      : index?.names.get(studentNameKey(row.name))) || []
-    const rowId = JSON.stringify([row.sheet, row.row])
-    const savedChoice = photoChoices.get(rowId)
-    if (!candidates.length) {
-      const expected = row.photoFile ? 'filename “' + row.photoFile + '”' : 'full name “' + row.name + '”'
-      issues.push(issue(row, 'No portrait matches the exact ' + expected + ' in this batch folder.'))
-      continue
-    }
-    const needsReview = candidates.length > 1 || (!row.photoFile && nameCounts.get(nameId(row)) > 1)
-    const selection = savedChoice ? candidates.filter((asset) => portraitChoiceId(asset) === savedChoice) : candidates
-    if ((needsReview && !savedChoice) || selection.length !== 1) {
-      const message = savedChoice
-        ? 'The selected portrait changed or is no longer unique. Review the current files.'
-        : 'Ambiguous portrait match for “' + row.name + '” in this batch. Review the matching rows and files.'
-      issues.push(portraitReview(row, candidates, message))
-      continue
-    }
-    const portrait = selection[0]
-    portraits.set(row, { portrait, reviewed: Boolean(savedChoice) })
-    const assetId = portrait.source === 'drive' ? portrait.id : portrait
-    if (!claimed.has(assetId)) claimed.set(assetId, [])
-    claimed.get(assetId).push({ row, candidates })
-  }
-  for (const claims of claimed.values()) {
-    if (claims.length < 2) continue
-    claims.forEach(({ row, candidates }, index) => {
-      const other = claims[index === 0 ? 1 : 0].row
-      issues.push(portraitReview(row, candidates, 'The same portrait file is selected for another row at ' + other.sheet + ', row ' + other.row + '. Choose distinct portraits.'))
-    })
-  }
-  return { portraits, issues }
-}
-
 export async function preparePlacementPdf({ rows, sources, logoAssets, date, workbookHash, photoChoices = new Map() }, progress) {
-  const { portraits, issues } = planPortraits(rows, sources, photoChoices)
-  if (issues.length) return { issues }
+  const { portraits, issues, matches, reviewFiles } = planPortraits(rows, sources, photoChoices)
+  const matching = { matches, reviewFiles }
+  if (issues.length) return { issues, ...matching }
   const [templateBytes, regular, bold] = await Promise.all([
     assetBytes(templateUrl), assetBytes(fontUrl('Regular')), assetBytes(fontUrl('Bold')),
   ])
@@ -310,10 +220,9 @@ export async function preparePlacementPdf({ rows, sources, logoAssets, date, wor
       try { fits.push([name, fitText(value, spec, fonts[spec.style], charsets[spec.style])]) }
       catch (error) { report(name + ': ' + error.message) }
     }
-    const { portrait, reviewed } = portraits.get(row)
-    planned.push({ row, portrait, reviewed, logo, fits })
+    planned.push({ row, ...portraits.get(row), logo, fits })
   }
-  if (issues.length) return { issues }
+  if (issues.length) return { issues, ...matching }
 
   const seenPhotos = new Map()
   const cachedLogos = new Map()
@@ -326,7 +235,7 @@ export async function preparePlacementPdf({ rows, sources, logoAssets, date, wor
   }
   for (const [index, plan] of planned.entries()) {
     if (index % 25 === 0) progress(index, planned.length, 'Preparing portraits and drawing pages')
-    const { row, portrait, reviewed, logo, fits } = plan
+    const { row, portrait, match, confidence, reason, logo, fits } = plan
     let photo
     try {
       photo = await prepareImage(portrait, true)
@@ -365,17 +274,17 @@ export async function preparePlacementPdf({ rows, sources, logoAssets, date, wor
     manifests.push({
       page: index + 1, sheet: row.sheet, row: row.row, studentId: row.roll || null, studentName: row.name, batch: row.batch,
       company: row.company, portrait: portrait.path, portraitHash: photo.sourceHash, logo: logo.path, logoHash: logoResult.hash,
-      portraitMatch: reviewed ? 'reviewed' : row.photoFile ? 'explicit filename' : 'exact full name',
+      portraitMatch: match, portraitMatchConfidence: confidence, portraitMatchReason: reason,
       portraitBackground: photo.backgroundRemoved ? 'removed' : 'original transparency',
       cutoutSha256: photo.backgroundRemoved ? await sha256(photo.bytes) : undefined,
       renderedFields: Object.fromEntries(fits.map(([name, fitted]) => [name, fitted.lines.join(' ')])),
     })
   }
-  if (issues.length) return { issues }
+  if (issues.length) return { issues, ...matching }
   if (document.getPageCount() !== rows.length || manifests.length !== rows.length) throw new Error('PDF page count does not match the workbook.')
   document.setTitle('PIBM Placement Results')
   document.setSubject('Generated placement pages')
-  return { document, manifest: { workbookSha256: workbookHash, templateSha256: templateHash, pages: manifests } }
+  return { ...matching, document, manifest: { workbookSha256: workbookHash, templateSha256: templateHash, pages: manifests } }
 }
 
 export async function previewPlacementPage(document, number) {

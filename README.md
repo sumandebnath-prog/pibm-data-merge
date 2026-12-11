@@ -12,7 +12,7 @@ Open the loopback URL printed by Vite in desktop Chrome or Edge. Run `npm.cmd ru
 1. Upload the workbook. Review the detected batches and the imported and skipped sheets.
 2. Enter the results cutoff label, for example `1 December 2026`. It is a publishing label and does not filter the workbook.
 3. Choose one portrait folder per batch and one shared logo folder. A source can be local or a Drive link.
-4. Select **Check and build PDF**. Review any ambiguous portrait matches and run the check again. For new cutouts, review each placement page, choose **Approve cutout**, then choose **Export reviewed PDF**.
+4. Select **Check and build PDF**. Check **Similar photo names to review** for automatic matches that can be checked alongside the output. If you choose a different file for any row or resolve an ambiguous match, run the check again. For new cutouts, review each placement page, choose **Approve cutout**, then choose **Export reviewed PDF**.
 
 ## Template and workbook
 
@@ -20,7 +20,7 @@ The [blank A4 master](output/pdf/placement-template.pdf) keeps the institutional
 
 Use `Name`, `Company`, `Profile`, `Sector`, `Package`, `Course`, `Specialization`, `Native City`, and `Grad College`. `Roll No` and `Native State` are optional. Use a `Batch` or `Cohort` column, a batch-named tab such as `2025-27`, or an explicit default. Duplicate batch and roll number pairs block export when roll numbers are supplied. Keep roll numbers as text if they have leading zeros. Plain numeric packages are printed with `LPA`, consistent with the reference. Enter explicit units in Excel if there is any ambiguity.
 
-Use PNG, JPEG, or WebP for image assets. The app preserves existing transparent cutouts and prepares new cutouts for opaque portraits. It matches the portrait filename, without its extension, to the student's full name in that batch. Case, repeated spaces, and underscores are treated as formatting. Each name part, accent, punctuation mark other than underscores, and name order is preserved. Name logos after the exact company name. Optional `Photo File` and `Logo File` columns can specify an exact filename or a relative path inside its source folder for existing workbooks. The page manifest records the company, portrait file, and how the portrait was matched.
+Use PNG, JPEG, or WebP for image assets. The app preserves existing transparent cutouts and prepares new cutouts for opaque portraits. It checks the portrait filename, without its extension, against the student's full name in that batch. Case, repeated spaces, and underscores count as formatting. A unique close name can match automatically when punctuation or accents differ, or when the first and last names agree and a middle name is omitted or written as an initial. The optional review lists show the Excel name, filename, confidence score, reason, and page. The score measures name similarity. Reordered names, conflicting candidates, and missing matches require a designer to pick a portrait from the batch. Name logos after the exact company name. Optional `Photo File` and `Logo File` columns can specify an exact filename or a relative path inside its source folder for existing workbooks. The page manifest records the company, portrait file, matching method, and the score and reason for automatic similar-name matches.
 
 ## Feasibility and costs
 
@@ -70,7 +70,7 @@ Sources [MediaPipe Image Segmenter](https://developers.google.com/edge/mediapipe
 
 | Risk | Prototype control |
 | --- | --- |
-| Similar, reordered, or identical names | A unique exact full name within the selected batch matches automatically. Multiple students with the same full name or multiple matching files require review. Select one portrait per row in the app. A shared file remains blocked. |
+| Similar, reordered, or identical names | A unique exact full name within the selected batch takes precedence. Clear variants are flagged without blocking the PDF. Reordered names, several candidates for a row, and a similar filename that fits several students require a designer to select a portrait. A shared file remains blocked. |
 | Same photo used for two students | File identity, source SHA-256, and a hash of canonical decoded portrait pixels. Lossy recompression or significant cropping requires a production similarity review stage. |
 | Wrong data | Required values from formatted workbook cells, conflicting-batch and duplicate-ID checks, and row/page provenance. A wrong value in the source workbook or a correctly labelled file containing the wrong person still requires human verification. |
 | Long text and missing glyphs | Measure by embedded font, wrap into allowed lines, and reduce to the readable minimum. Block fields that cannot fit or use unsupported glyphs. |

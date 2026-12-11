@@ -24,7 +24,7 @@
     </section>
     <section class="card" id="assets" hidden aria-labelledby="assetsTitle">
       <h2 id="assetsTitle">Image sources</h2>
-      <p>Use one local folder or publicly viewable Google Drive folder per batch. Name each portrait with the student's full name as it appears in Excel. Roll numbers are optional.</p>
+      <p>Use one local folder or publicly viewable Google Drive folder per batch. The app checks full names first and flags clear variations, such as missing middle names, for review. Roll numbers are optional.</p>
       <div id="portraitSources" class="source-grid"></div>
       <div id="logoSource" class="source-grid"></div>
     </section>
@@ -40,6 +40,16 @@
       </div>
       <progress id="progress" hidden></progress>
       <p id="jobStatus" role="status"></p>
+    </section>
+    <section class="card" id="photoMatches" hidden aria-labelledby="photoMatchesTitle">
+      <h2 id="photoMatchesTitle">Similar photo names to review</h2>
+      <p>These photos were matched automatically. Review is optional and the PDF can build with these matches. Confidence reflects how closely the names match.</p>
+      <p id="photoMatchesCount" role="status"></p>
+      <ul id="photoMatchList" class="photo-match-list"></ul>
+      <div id="photoMatchNavigation" class="actions" hidden>
+        <button id="previousPhotoMatches" class="secondary" type="button">Previous matches</button>
+        <button id="nextPhotoMatches" class="secondary" type="button">Next matches</button>
+      </div>
     </section>
     <section class="card" id="cutoutReview" hidden aria-labelledby="cutoutReviewTitle">
       <h2 id="cutoutReviewTitle">Review new cutouts</h2>

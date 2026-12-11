@@ -87,6 +87,8 @@ self.onmessage = async ({ data }) => {
     const result = await preparePlacementPdf({
       rows: workbook.rows, sources, logoAssets, date: data.date, workbookHash, photoChoices: data.photoChoices,
     }, progress)
+    const { matches, reviewFiles } = result
+    self.postMessage({ type: 'photoMatching', matches, reviewFiles })
     if (result.issues) {
       self.postMessage({ type: 'issues', issues: result.issues })
       return
