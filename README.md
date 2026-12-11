@@ -12,7 +12,7 @@ Open the loopback URL printed by Vite in desktop Chrome or Edge. Run `npm.cmd ru
 1. Upload the workbook. Review the detected batches and the imported and skipped sheets.
 2. Enter the results cutoff label, for example `1 December 2026`. It is a publishing label and does not filter the workbook.
 3. Choose one portrait folder per batch and one shared logo folder. A source can be local or a Drive link.
-4. Select **Check and build PDF**. Review any ambiguous portraits by sheet and row, choose the correct files, and run the check again. Download the PDF and page manifest when the job passes.
+4. Select **Check and build PDF**. Review any ambiguous portrait matches and run the check again. For new cutouts, review each placement page, choose **Approve cutout**, then choose **Export reviewed PDF**.
 
 ## Template and workbook
 
@@ -20,7 +20,7 @@ The [blank A4 master](output/pdf/placement-template.pdf) keeps the institutional
 
 Use `Name`, `Company`, `Profile`, `Sector`, `Package`, `Course`, `Specialization`, `Native City`, and `Grad College`. `Roll No` and `Native State` are optional. Use a `Batch` or `Cohort` column, a batch-named tab such as `2025-27`, or an explicit default. Duplicate batch and roll number pairs block export when roll numbers are supplied. Keep roll numbers as text if they have leading zeros. Plain numeric packages are printed with `LPA`, consistent with the reference. Enter explicit units in Excel if there is any ambiguity.
 
-Use PNG, JPEG, or WebP for image assets. Use transparent portraits. The app matches the portrait filename, without its extension, to the student's full name in that batch. Case, repeated spaces, and underscores are treated as formatting. Each name part, accent, punctuation mark other than underscores, and name order is preserved. Name logos after the exact company name. Optional `Photo File` and `Logo File` columns can specify an exact filename or a relative path inside its source folder for existing workbooks. The page manifest records the company, portrait file, and how the portrait was matched.
+Use PNG, JPEG, or WebP for image assets. The app preserves existing transparent cutouts and prepares new cutouts for opaque portraits. It matches the portrait filename, without its extension, to the student's full name in that batch. Case, repeated spaces, and underscores are treated as formatting. Each name part, accent, punctuation mark other than underscores, and name order is preserved. Name logos after the exact company name. Optional `Photo File` and `Logo File` columns can specify an exact filename or a relative path inside its source folder for existing workbooks. The page manifest records the company, portrait file, and how the portrait was matched.
 
 ## Feasibility and costs
 
@@ -60,11 +60,11 @@ Sources [API key restrictions](https://docs.cloud.google.com/api-keys/docs/add-r
 
 ### Background removal
 
-Yes, the final workflow can run person segmentation locally with no per-image service fee. Keep approved transparent cutouts. Process opaque files with a pinned model on the workstation and send proposed PNGs to a review queue. MediaPipe SelfieSegmenter is a candidate. Evaluate the chosen model on approved portraits and confirm the specific weights' license. BRIA RMBG 2.0 uses non-commercial terms, and open-source inference code does not grant rights to every model it supports.
+The app runs the pinned MediaPipe Selfie Segmenter square model on the operator's device in the browser worker. The model and its WebAssembly runtime are served with the app and load when the first opaque portrait needs processing. Existing alpha transparency stays in place. Model downloads use ordinary site bandwidth, and running the model has no per-image API charge.
 
-Use a preview over the actual blue template. Flag blank masks, tiny foregrounds, disconnected regions, hair or shoulder loss, halos, and suspected multiple people. Preserve the original, cache the derived PNG by source hash and model version, and record mask approval. Segmentation changes the cutout and cannot verify identity. The prototype blocks opaque portraits until there is an approved cutout.
+Review each generated cutout on its actual placement page. The approval controls become available after the preview renders. Use **Needs replacement** for weak edges, lost hair or shoulders, or extra people, then supply a better source photo or an existing transparent cutout. Empty or substantially unseparated masks fail before review. Export requires every generated cutout to be approved. Changes to job inputs clear the review, and the page manifest records the generated cutout hash and approval.
 
-Sources [MediaPipe Image Segmenter](https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter), [rembg model catalog](https://github.com/danielgatis/rembg/blob/main/README.md), and [BRIA model terms](https://huggingface.co/briaai/RMBG-2.0).
+Sources [MediaPipe Image Segmenter](https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter), [model card](https://storage.googleapis.com/mediapipe-assets/Model%20Card%20MediaPipe%20Selfie%20Segmentation.pdf), and [model attribution](public/models/NOTICE.txt).
 
 ## Quality checks and guardrails
 
@@ -74,14 +74,14 @@ Sources [MediaPipe Image Segmenter](https://developers.google.com/edge/mediapipe
 | Same photo used for two students | File identity, source SHA-256, and a hash of canonical decoded portrait pixels. Lossy recompression or significant cropping requires a production similarity review stage. |
 | Wrong data | Required values from formatted workbook cells, conflicting-batch and duplicate-ID checks, and row/page provenance. A wrong value in the source workbook or a correctly labelled file containing the wrong person still requires human verification. |
 | Long text and missing glyphs | Measure by embedded font, wrap into allowed lines, and reduce to the readable minimum. Block fields that cannot fit or use unsupported glyphs. |
-| Image overflow | Trim alpha margins, preserve aspect ratio, fit inside the frame, and reject opaque or unusable portraits. |
+| Image overflow | Trim alpha margins, preserve aspect ratio, fit inside the frame, and route new cutouts through template review. Unusable masks block export. |
 | Partial output | A blocking issue prevents final download. Successful jobs require page count to equal input row count, and record workbook, template, and image hashes. |
 
 ## Production path to 5,000 real portraits
 
 1. Confirm the name and filename conventions and approved logo catalog. Check real samples with permission. Approve the original design, fonts, cropping, and minimum type sizes with the design team.
 2. Validate the public Drive key and approved test folders against the hosted origin. Exercise inaccessible folders, restricted downloads, quota throttling, and a file changing midway through a job. Add durable local checkpoints.
-3. Add local mask generation, a human review screen and perceptual duplicate candidates. Keep identification decisions attached to an exact row and asset ID, with approvals in the manifest.
+3. Calibrate the local mask review on an approved sample of real portraits and add perceptual duplicate candidates. Keep identification decisions attached to an exact row and asset ID, with approvals in the manifest.
 4. Add a memory-bounded production renderer. Checkpoint page chunks on disk and assemble a single final PDF on the team workstation. This prototype holds the PDF object graph in memory and caps prepared images at 320 MiB. Five thousand images averaging 100 KB already total roughly 500 MB before PDF overhead. Measure actual file sizes and workstation performance.
 5. Reopen the final PDF independently. Verify count, page order, text and image placement against the manifest. Render representative pages for each batch and every minimum-size text case. Exercise 100, 1,000 and 5,000 records on real-sized inputs, plus cancellation, disk-full, source changes, and restart.
 
@@ -89,4 +89,4 @@ Sources [MediaPipe Image Segmenter](https://developers.google.com/edge/mediapipe
 
 The production build passed a Chrome test using 5,000 synthetic workbook rows, four batch folders, and 5,000 distinct small PNG portraits. The browser generated one 5,000-page PDF of approximately 7.45 MB in about 118 seconds including browser I/O and verification. Every PDF page was checked for the intended student text and matched to its original portrait hash. This is a correctness and scale test with small fixtures. It does not estimate throughput for production photo files or live Drive downloads.
 
-A four-page synthetic preview was visually inspected. Separate tests confirmed that duplicate portrait content, an opaque portrait, and an unfit text value block the finished PDF. A Chrome test with a mock public Drive API verified the Pages URL prefix, folder pagination and nesting, anonymous image downloads, PDF output, and blocked-referrer feedback. A live test with the project key and approved Drive folders is still needed. Automatic background removal, real-photo similarity review, and disk-backed restart are production work.
+A four-page synthetic preview was visually inspected. Separate tests confirmed that duplicate portrait content and an unfit text value block the finished PDF. A Chrome test with a mock public Drive API verified the Pages URL prefix, folder pagination and nesting, anonymous image downloads, PDF output, and blocked-referrer feedback. Real-photo similarity review and disk-backed restart remain production work.

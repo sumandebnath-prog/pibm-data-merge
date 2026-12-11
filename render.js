@@ -2,6 +2,7 @@ import { PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { key, displayText, studentNameKey } from './workbook.js'
 import { readDriveFile } from './drive.js'
+import { removeBackground } from './cutout.js'
 import templateUrl from './output/pdf/placement-template.pdf?url'
 
 const W = 595.276
@@ -129,6 +130,26 @@ function contain(page, image, frame, bottom) {
   })
 }
 
+function portraitBounds(context, width, height) {
+  const pixels = context.getImageData(0, 0, width, height).data
+  let x0 = width, x1 = -1, y0 = height, y1 = -1, transparent = 0, visible = 0
+  let hasAlpha = false
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const alpha = pixels[(y * width + x) * 4 + 3]
+      if (alpha < 255) hasAlpha = true
+      if (alpha < 16) transparent++
+      if (alpha < 32) continue
+      visible++
+      x0 = Math.min(x, x0)
+      x1 = Math.max(x, x1)
+      y0 = Math.min(y, y0)
+      y1 = Math.max(y, y1)
+    }
+  }
+  return { x0, x1, y0, y1, transparent, visible, hasAlpha }
+}
+
 async function prepareImage(asset, portrait) {
   if (Number(asset.size ?? asset.file?.size) > inputLimit) throw new Error('Image exceeds 30 MiB. Supply a smaller source image.')
   const blob = asset.file ?? await readDriveFile(asset)
@@ -143,23 +164,22 @@ async function prepareImage(asset, portrait) {
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
     let cropped = canvas
     let pixelHash = ''
+    let backgroundRemoved = false
     if (portrait) {
-      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
-      let x0 = canvas.width, x1 = -1, y0 = canvas.height, y1 = -1, transparent = 0
-      for (let y = 0; y < canvas.height; y++) {
-        for (let x = 0; x < canvas.width; x++) {
-          const alpha = pixels[(y * canvas.width + x) * 4 + 3]
-          if (alpha < 16) transparent++
-          if (alpha < 32) continue
-          x0 = Math.min(x, x0)
-          x1 = Math.max(x, x1)
-          y0 = Math.min(y, y0)
-          y1 = Math.max(y, y1)
+      const total = canvas.width * canvas.height
+      let bounds = portraitBounds(context, canvas.width, canvas.height)
+      if (!bounds.hasAlpha) {
+        await removeBackground(canvas)
+        bounds = portraitBounds(context, canvas.width, canvas.height)
+        backgroundRemoved = true
+        if (bounds.transparent < total * .01) {
+          throw new Error('Automatic removal found too little background. Replace this source with an approved transparent cutout.')
         }
       }
-      const total = canvas.width * canvas.height
-      if (transparent < total * .005) throw new Error('Opaque portrait. Supply an approved transparent cutout.')
-      if (total - transparent < total * .02 || x1 <= x0 || y1 <= y0) throw new Error('Portrait mask has too little visible content.')
+      const { x0, x1, y0, y1, visible } = bounds
+      if (visible < total * .02 || x1 <= x0 || y1 <= y0) {
+        throw new Error('The portrait has too little visible content. Replace the source photo.')
+      }
       cropped = new OffscreenCanvas(x1 - x0 + 1, y1 - y0 + 1)
       cropped.getContext('2d').drawImage(canvas, x0, y0, cropped.width, cropped.height, 0, 0, cropped.width, cropped.height)
       const canonical = new OffscreenCanvas(128, 128)
@@ -168,7 +188,7 @@ async function prepareImage(asset, portrait) {
       pixelHash = await sha256(ctx.getImageData(0, 0, 128, 128).data)
     }
     const prepared = await cropped.convertToBlob({ type: 'image/png' })
-    return { bytes: new Uint8Array(await prepared.arrayBuffer()), sourceHash, pixelHash }
+    return { bytes: new Uint8Array(await prepared.arrayBuffer()), sourceHash, pixelHash, backgroundRemoved }
   } finally {
     bitmap.close()
   }
@@ -256,7 +276,7 @@ function planPortraits(rows, sources, photoChoices) {
   return { portraits, issues }
 }
 
-export async function generatePlacementPdf({ rows, sources, logoAssets, date, workbookHash, photoChoices = new Map() }, progress) {
+export async function preparePlacementPdf({ rows, sources, logoAssets, date, workbookHash, photoChoices = new Map() }, progress) {
   const { portraits, issues } = planPortraits(rows, sources, photoChoices)
   if (issues.length) return { issues }
   const [templateBytes, regular, bold] = await Promise.all([
@@ -305,7 +325,7 @@ export async function generatePlacementPdf({ rows, sources, logoAssets, date, wo
     if (assetBytesUsed > documentAssetBudget) throw new Error('The prepared images exceed the 320 MiB prototype budget. Reduce source resolution or use the production chunked renderer.')
   }
   for (const [index, plan] of planned.entries()) {
-    if (index % 25 === 0) progress(index, planned.length, 'Validating images and drawing pages')
+    if (index % 25 === 0) progress(index, planned.length, 'Preparing portraits and drawing pages')
     const { row, portrait, reviewed, logo, fits } = plan
     let photo
     try {
@@ -346,6 +366,8 @@ export async function generatePlacementPdf({ rows, sources, logoAssets, date, wo
       page: index + 1, sheet: row.sheet, row: row.row, studentId: row.roll || null, studentName: row.name, batch: row.batch,
       company: row.company, portrait: portrait.path, portraitHash: photo.sourceHash, logo: logo.path, logoHash: logoResult.hash,
       portraitMatch: reviewed ? 'reviewed' : row.photoFile ? 'explicit filename' : 'exact full name',
+      portraitBackground: photo.backgroundRemoved ? 'removed' : 'original transparency',
+      cutoutSha256: photo.backgroundRemoved ? await sha256(photo.bytes) : undefined,
       renderedFields: Object.fromEntries(fits.map(([name, fitted]) => [name, fitted.lines.join(' ')])),
     })
   }
@@ -353,7 +375,18 @@ export async function generatePlacementPdf({ rows, sources, logoAssets, date, wo
   if (document.getPageCount() !== rows.length || manifests.length !== rows.length) throw new Error('PDF page count does not match the workbook.')
   document.setTitle('PIBM Placement Results')
   document.setSubject('Generated placement pages')
-  progress(rows.length, rows.length, 'Saving the PDF')
+  return { document, manifest: { workbookSha256: workbookHash, templateSha256: templateHash, pages: manifests } }
+}
+
+export async function previewPlacementPage(document, number) {
+  const preview = await PDFDocument.create()
+  const [page] = await preview.copyPages(document, [number - 1])
+  preview.addPage(page)
+  return preview.save()
+}
+
+export async function savePlacementPdf({ document, manifest }, progress) {
+  progress(manifest.pages.length, manifest.pages.length, 'Saving the PDF')
   const pdf = await document.save()
-  return { pdf, manifest: { workbookSha256: workbookHash, templateSha256: templateHash, pages: manifests } }
+  return { pdf, manifest }
 }

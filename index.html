@@ -24,13 +24,13 @@
     </section>
     <section class="card" id="assets" hidden aria-labelledby="assetsTitle">
       <h2 id="assetsTitle">Image sources</h2>
-      <p>Use one local folder or publicly viewable Google Drive folder per batch. Name each transparent portrait with the student's full name as it appears in Excel. Roll numbers are optional.</p>
+      <p>Use one local folder or publicly viewable Google Drive folder per batch. Name each portrait with the student's full name as it appears in Excel. Roll numbers are optional.</p>
       <div id="portraitSources" class="source-grid"></div>
       <div id="logoSource" class="source-grid"></div>
     </section>
     <section class="card" id="export" hidden aria-labelledby="exportTitle">
       <h2 id="exportTitle">Quality check and export</h2>
-      <p>Every page must pass before the finished PDF is available.</p>
+      <p>Opaque portraits are processed in this browser. Approve each new cutout on the template before exporting.</p>
       <div class="actions">
         <button id="generate" type="button">Check and build PDF</button>
         <button id="cancel" type="button" class="secondary" hidden>Cancel</button>
@@ -40,6 +40,28 @@
       </div>
       <progress id="progress" hidden></progress>
       <p id="jobStatus" role="status"></p>
+    </section>
+    <section class="card" id="cutoutReview" hidden aria-labelledby="cutoutReviewTitle">
+      <h2 id="cutoutReviewTitle">Review new cutouts</h2>
+      <p id="cutoutCount" role="status"></p>
+      <div class="cutout-layout">
+        <div class="cutout-controls">
+          <label>Student portrait <select id="cutoutStudent"></select></label>
+          <div class="actions">
+            <button type="button" class="secondary" id="previousCutout">Previous</button>
+            <button type="button" class="secondary" id="nextCutout">Next</button>
+          </div>
+          <p id="currentCutout"></p>
+          <div class="actions">
+            <button type="button" id="approveCutout">Approve cutout</button>
+            <button type="button" class="secondary" id="replaceCutout">Needs replacement</button>
+          </div>
+          <p id="cutoutStatus" role="status"></p>
+          <button type="button" class="secondary" id="retryCutout" hidden>Reload preview</button>
+          <button type="button" id="exportReviewed" disabled>Export reviewed PDF</button>
+        </div>
+        <div id="cutoutPreview" class="cutout-preview"></div>
+      </div>
     </section>
     <section class="card" id="issues" hidden aria-labelledby="issuesTitle">
       <h2 id="issuesTitle">Issues to resolve</h2>
