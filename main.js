@@ -15,6 +15,8 @@ let matchPage = 0
 let reviewFiles = new Map()
 let cutoutReview
 let finishedPdf
+let matchReviewId
+let draftMatchReview = false
 let matchPreview
 let nextMatchRequest = 0
 const issuePageSize = 30
@@ -46,7 +48,7 @@ const searchKey = (value) => value.trim().normalize('NFKC').toLowerCase()
 function choosePhoto(rowId, id) {
   if (id) photoChoices.set(rowId, id)
   else photoChoices.delete(rowId)
-  if (cutoutReview) worker?.postMessage({ action: 'discardCutouts' })
+  discardReview()
   clearCutoutReview()
   resetDownloads()
   $('jobStatus').textContent = 'Portrait choice updated. Select Check and build PDF to apply it.'
@@ -54,12 +56,12 @@ function choosePhoto(rowId, id) {
   renderMatchPage()
 }
 
-function photoPicker(batch, rowId) {
+function photoPicker(batch, rowId, automaticChoice) {
   const files = reviewFiles.get(searchKey(batch)) || []
   if (!files.length) return ''
   const picker = document.createElement('details')
   const summary = document.createElement('summary')
-  summary.textContent = 'Choose a file from this batch'
+  summary.textContent = automaticChoice ? 'Choose a different photo' : 'Choose a file from this batch'
   picker.className = 'photo-picker'
   picker.append(summary)
   picker.addEventListener('toggle', () => {
@@ -79,17 +81,22 @@ function photoPicker(batch, rowId) {
       label.append(name, control)
       return label
     }
+    const selected = photoChoices.get(rowId) || automaticChoice
     const update = () => {
       const words = searchKey(search.value).split(/\s+/u)
       const matching = files.filter(({ label }) => words.every((word) => searchKey(label).includes(word)))
-      select.replaceChildren(new Option('Choose a portrait', ''), ...matching.slice(0, 30).map(({ id, label }) => new Option(label, id)))
+      const visible = matching.slice(0, 30)
+      const selectedFile = matching.find(({ id }) => id === selected)
+      if (selectedFile && !visible.includes(selectedFile)) visible.splice(29, 1, selectedFile)
+      select.replaceChildren(new Option('Choose a portrait', ''), ...visible.map(({ id, label }) => new Option(label, id)))
+      if (selectedFile) select.value = selected
       hint.textContent = matching.length > 30 ? 'Showing 30 files. Use the search to narrow the list.'
         : matching.length ? '' : 'No files found for this search.'
       select.disabled = busy || !matching.length
       apply.disabled = true
     }
     search.oninput = update
-    select.onchange = () => { apply.disabled = busy || !select.value }
+    select.onchange = () => { apply.disabled = busy || !select.value || select.value === selected }
     apply.onclick = () => {
       if (!busy && select.value) choosePhoto(rowId, select.value)
     }
@@ -177,7 +184,7 @@ function renderMatchPage() {
     const details = document.createElement('dl')
     const values = [
       ['Name in Excel', match.name],
-      ['Photo filename', match.photo],
+      ['Auto-selected photo', match.photo],
       ['Confidence', match.confidence + '%'],
     ]
     for (const [label, value] of values) {
@@ -201,15 +208,25 @@ function renderMatchPage() {
     item.append(details, reason, location, preview)
     const savedFile = reviewFiles.get(searchKey(match.batch))?.find(({ id }) => id === photoChoices.get(match.rowId))
     if (savedFile) item.append(choiceNote(savedFile.label, match.rowId))
-    item.append(photoPicker(match.batch, match.rowId))
+    item.append(photoPicker(match.batch, match.rowId, match.photoId))
     return item
   }))
   updateMatchPreviewButtons()
 }
 
 function updateMatchPreviewButtons() {
-  const ready = Boolean(finishedPdf || cutoutReview)
-  $('photoMatchPreviewHint').hidden = !currentMatches.length || ready
+  const ready = Boolean(finishedPdf || matchReviewId)
+  const hint = $('photoMatchPreviewHint')
+  hint.hidden = !currentMatches.length || (ready && !draftMatchReview)
+  hint.replaceChildren()
+  if (draftMatchReview) {
+    const link = document.createElement('a')
+    link.href = '#issues'
+    link.textContent = 'Issues to resolve'
+    hint.append('Auto-selected photos are ready to preview. To export the full PDF, check ', link, '.')
+  } else {
+    hint.textContent = busy ? 'Preparing template previews…' : 'Select Check and build PDF to refresh the previews.'
+  }
   for (const button of $('photoMatchList').querySelectorAll('.match-preview-button')) button.disabled = busy || !ready
 }
 
@@ -226,22 +243,24 @@ function closeMatchPreview() {
 }
 
 function openMatchPreview(match) {
-  if (busy || (!finishedPdf && !cutoutReview) || $('photoMatchDialog').open) return
+  if (busy || (!finishedPdf && !matchReviewId) || $('photoMatchDialog').open) return
   const preview = { match, id: ++nextMatchRequest, controller: new AbortController() }
   matchPreview = preview
   $('photoMatchDialogTitle').textContent = match.name
   $('photoMatchDialogDetails').textContent = match.photo + ' · ' + match.confidence + '% name match · PDF page ' + match.page
+  $('photoMatchDraft').hidden = !draftMatchReview
+  $('photoMatchDraft').textContent = draftMatchReview ? 'Draft preview. The full PDF has blocking issues.' : ''
   $('photoMatchPreviewStatus').textContent = 'Rendering template preview…'
   $('photoMatchPreviewStatus').hidden = false
   $('photoMatchDialog').showModal()
   if (finishedPdf) {
     void showMatchPreview(preview, finishedPdf, match.page)
   } else {
-    worker.postMessage({ action: 'previewMatch', reviewId: cutoutReview.id, page: match.page, requestId: preview.id })
+    worker.postMessage({ action: 'previewMatch', reviewId: matchReviewId, page: match.page, requestId: preview.id })
   }
 }
 
-async function showMatchPreview(preview, source, page = 1, errorMessage) {
+async function showMatchPreview(preview, source, page = 1, errorMessage, notices) {
   try {
     if (errorMessage) throw new Error(errorMessage)
     const { renderPlacementPreview } = await import('./cutout-preview.js')
@@ -251,9 +270,10 @@ async function showMatchPreview(preview, source, page = 1, errorMessage) {
     $('photoMatchCanvas').replaceChildren(canvas)
     $('photoMatchCanvas').hidden = false
     $('photoMatchPreviewStatus').hidden = true
+    if (notices?.length) $('photoMatchDraft').append(' ', notices.join(' '))
   } catch (error) {
     if (matchPreview !== preview) return
-    $('photoMatchPreviewStatus').textContent = 'Could not show this preview. Close it and try again. ' + error.message
+    $('photoMatchPreviewStatus').textContent = 'Could not show this preview. ' + error.message
   }
 }
 
@@ -262,10 +282,12 @@ $('photoMatchDialog').addEventListener('close', () => {
   if (!$('photoMatchDialog').open) clearMatchPreview()
 })
 
-function showPhotoMatches(matches = [], files = new Map()) {
+function showPhotoMatches(matches = [], files = new Map(), reviewId, draft = false) {
   currentMatches = matches
   matchPage = 0
   reviewFiles = files
+  matchReviewId = reviewId
+  draftMatchReview = draft
   $('photoMatches').hidden = !matches.length
   renderMatchPage()
 }
@@ -310,8 +332,14 @@ function clearCutoutReview() {
   updateMatchPreviewButtons()
 }
 
+function discardReview() {
+  if (cutoutReview || matchReviewId) worker?.postMessage({ action: 'discardReview' })
+  matchReviewId = undefined
+  draftMatchReview = false
+}
+
 function discardGeneratedWork() {
-  if (cutoutReview) worker?.postMessage({ action: 'discardCutouts' })
+  discardReview()
   clearCutoutReview()
   resetDownloads()
   showPhotoMatches()
@@ -429,7 +457,7 @@ function makeWorker() {
       return
     }
     if (data.type === 'matchPreview' || data.type === 'matchPreviewError') {
-      if (matchPreview?.id === data.requestId) void showMatchPreview(matchPreview, data.pdf, 1, data.message)
+      if (matchPreview?.id === data.requestId) void showMatchPreview(matchPreview, data.pdf, 1, data.message, data.notices)
       return
     }
     if (data.type === 'cutoutDecision') {
@@ -444,7 +472,7 @@ function makeWorker() {
       return
     }
     if (data.type === 'photoMatching') {
-      showPhotoMatches(data.matches, data.reviewFiles)
+      showPhotoMatches(data.matches, data.reviewFiles, data.reviewId, data.draft)
       return
     }
     setBusy(false)
@@ -467,6 +495,7 @@ function makeWorker() {
       $('jobStatus').textContent = 'Review the new cutouts below before exporting.'
       reviewCutouts(data)
     } else if (data.type === 'finished') {
+      matchReviewId = undefined
       clearCutoutReview()
       $('jobStatus').textContent = data.manifest.pages.length.toLocaleString() + ' pages passed the quality checks.'
         + (currentMatches.length ? ' Review the similar photo names below.' : '')
@@ -480,6 +509,8 @@ function makeWorker() {
   }
   active.onerror = (event) => {
     if (active !== worker) return
+    matchReviewId = undefined
+    draftMatchReview = false
     closeMatchPreview()
     clearCutoutReview()
     setBusy(false)

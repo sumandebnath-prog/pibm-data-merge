@@ -1,6 +1,7 @@
 import { parseWorkbook, key } from './workbook.js'
 import { listDriveFolder } from './drive.js'
-import { preparePlacementPdf, previewPlacementPage, savePlacementPdf, sha256 } from './render.js'
+import { planPortraits } from './portrait-matching.js'
+import { preparePlacementPdf, previewMatchedPlacement, previewPlacementPage, savePlacementPdf, sha256 } from './render.js'
 
 let workbook
 let workbookHash
@@ -13,10 +14,10 @@ async function sendFinishedPdf(job) {
   self.postMessage({ type: 'finished', ...result }, [result.pdf.buffer])
 }
 
-function previewPreparedPage(review, page) {
+function queuePreview(review, render) {
   // Copying a page flushes assets in the shared PDF document, so serialize previews and export.
   const preview = (review.previewQueue ?? Promise.resolve()).then(() => {
-    if (pendingReview === review) return previewPlacementPage(review.document, page)
+    if (pendingReview === review) return render()
   })
   review.previewQueue = preview.then(() => {}, () => {})
   return preview
@@ -24,7 +25,7 @@ function previewPreparedPage(review, page) {
 
 async function handleCutoutReview(data) {
   const review = pendingReview
-  if (!review || data.reviewId !== review.id) return
+  if (!review?.cutouts || data.reviewId !== review.id) return
   if (data.action === 'exportCutouts') {
     if ([...review.cutouts.values()].some((entry) => entry.decision !== 'approved')) {
       throw new Error('Review and approve each new cutout before exporting.')
@@ -41,7 +42,7 @@ async function handleCutoutReview(data) {
   if (!entry) return
   if (data.action === 'previewCutout') {
     try {
-      const pdf = await previewPreparedPage(review, entry.page)
+      const pdf = await queuePreview(review, () => previewPlacementPage(review.document, entry.page))
       if (pendingReview !== review) return
       entry.previewed = true
       self.postMessage({ type: 'cutoutPreview', reviewId: review.id, page: entry.page, pdf }, [pdf.buffer])
@@ -59,11 +60,20 @@ async function handleCutoutReview(data) {
 async function handleMatchPreview({ reviewId, page, requestId }) {
   const review = pendingReview
   if (review?.id !== reviewId || !review.matchPages.has(page)) return
+  review.latestMatchRequest = requestId
+  const current = () => pendingReview === review && review.latestMatchRequest === requestId
   try {
-    const pdf = await previewPreparedPage(review, page)
-    if (pendingReview === review) self.postMessage({ type: 'matchPreview', requestId, pdf }, [pdf.buffer])
+    const result = await queuePreview(review, async () => {
+      if (!current()) return
+      if (review.draft) {
+        const { row, portrait } = review.matchPages.get(page)
+        return previewMatchedPlacement({ row, portrait, date: review.date, logoAssets: review.logoAssets })
+      }
+      return { pdf: await previewPlacementPage(review.document, page) }
+    })
+    if (current() && result) self.postMessage({ type: 'matchPreview', requestId, ...result }, [result.pdf.buffer])
   } catch (error) {
-    if (pendingReview === review) self.postMessage({ type: 'matchPreviewError', requestId, message: error.message })
+    if (current()) self.postMessage({ type: 'matchPreviewError', requestId, message: error.message })
   }
 }
 
@@ -78,7 +88,7 @@ async function loadSource(source) {
 
 self.onmessage = async ({ data }) => {
   try {
-    if (data.action === 'discardCutouts') {
+    if (data.action === 'discardReview') {
       pendingReview = undefined
       return
     }
@@ -110,12 +120,17 @@ self.onmessage = async ({ data }) => {
       sources.push({ batch, assets: await loadSource(descriptor) })
     }
     const logoAssets = await loadSource(data.logos)
-    const result = await preparePlacementPdf({
-      rows: workbook.rows, sources, logoAssets, date: data.date, workbookHash, photoChoices: data.photoChoices,
-    }, progress)
-    const { matches, reviewFiles } = result
-    self.postMessage({ type: 'photoMatching', matches, reviewFiles })
+    const { rows } = workbook
+    const { matches, reviewFiles, portraits, issues } = planPortraits(rows, sources, data.photoChoices)
+    const date = data.date
+    const result = issues.length ? { issues } : await preparePlacementPdf({ rows, portraits, logoAssets, date, workbookHash }, progress)
+    const matchPages = new Map(matches.map((match) => {
+      const row = rows[match.page - 1]
+      return [match.page, { row, portrait: portraits.get(row).portrait }]
+    }))
     if (result.issues) {
+      if (matches.length) pendingReview = { id: ++nextReviewId, draft: true, matchPages, date, logoAssets }
+      self.postMessage({ type: 'photoMatching', matches, reviewFiles, reviewId: pendingReview?.id, draft: true })
       self.postMessage({ type: 'issues', issues: result.issues })
       return
     }
@@ -126,10 +141,12 @@ self.onmessage = async ({ data }) => {
       pendingReview = {
         ...result, id: ++nextReviewId,
         cutouts: new Map(entries.map((entry) => [entry.page, entry])),
-        matchPages: new Set(matches.map((match) => match.page)),
+        matchPages,
       }
+      self.postMessage({ type: 'photoMatching', matches, reviewFiles, reviewId: pendingReview.id })
       self.postMessage({ type: 'reviewCutouts', reviewId: pendingReview.id, entries })
     } else {
+      self.postMessage({ type: 'photoMatching', matches, reviewFiles })
       await sendFinishedPdf(result)
     }
   } catch (error) {

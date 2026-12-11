@@ -43,9 +43,9 @@
     </section>
     <section class="card" id="photoMatches" hidden aria-labelledby="photoMatchesTitle">
       <h2 id="photoMatchesTitle">Similar photo names to review</h2>
-      <p>These photos were matched automatically. Review is optional and the PDF can build with these matches. Confidence reflects how closely the names match.</p>
+      <p>These photos are already selected. Review is optional. Confidence reflects how closely the names match.</p>
       <p id="photoMatchesCount" role="status"></p>
-      <p id="photoMatchPreviewHint" hidden>Template previews become available after the pages pass quality checks.</p>
+      <p id="photoMatchPreviewHint" hidden></p>
       <ul id="photoMatchList" class="photo-match-list"></ul>
       <div id="photoMatchNavigation" class="actions" hidden>
         <button id="previousPhotoMatches" class="secondary" type="button">Previous matches</button>
@@ -93,6 +93,7 @@
       </div>
       <button id="closePhotoMatchPreview" class="secondary" type="button" autofocus>Close preview</button>
     </div>
+    <p id="photoMatchDraft" hidden></p>
     <p id="photoMatchPreviewStatus" role="status" hidden></p>
     <div id="photoMatchCanvas" class="cutout-preview" hidden></div>
   </dialog>

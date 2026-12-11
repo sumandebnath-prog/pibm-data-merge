@@ -190,13 +190,17 @@ export function planPortraits(rows, sources, photoChoices) {
     if (claims.length < 2) continue
     claims.forEach(({ row, candidates }, index) => {
       const other = claims[index === 0 ? 1 : 0].row
+      portraits.delete(row)
       issues.push(reviewIssue(row, candidates, 'The same portrait file is selected for another row at ' + other.sheet + ', row ' + other.row + '. Choose distinct portraits.'))
     })
   }
   const matches = rows.flatMap((row, index) => {
     const planned = portraits.get(row)
     if (planned?.match !== 'similar name') return []
-    return [{ ...issue(row, planned.reason), page: index + 1, rowId: rowId(row), photo: planned.portrait.path, confidence: planned.confidence }]
+    return [{
+      ...issue(row, planned.reason), page: index + 1, rowId: rowId(row),
+      photo: planned.portrait.path, photoId: portraitChoiceId(planned.portrait), confidence: planned.confidence,
+    }]
   })
   const reviewBatches = new Set([...issues, ...matches].map(({ batch }) => key(batch)))
   const reviewFiles = new Map([...reviewBatches].map((batch) => [batch,

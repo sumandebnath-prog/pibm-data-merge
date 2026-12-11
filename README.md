@@ -12,7 +12,7 @@ Open the loopback URL printed by Vite in desktop Chrome or Edge. Run `npm.cmd ru
 1. Upload the workbook. Review the detected batches and the imported and skipped sheets.
 2. Enter the results cutoff label, for example `1 December 2026`. It is a publishing label and does not filter the workbook.
 3. Choose one portrait folder per batch and one shared logo folder. A source can be local or a Drive link.
-4. Select **Check and build PDF**. Under **Similar photo names to review**, use **Preview on template** to inspect a matched portrait on its placement page. Previews are rendered in the browser one page at a time once the pages pass quality checks. If you choose a different file for any row or resolve an ambiguous match, run the check again. For new cutouts, review each placement page, choose **Approve cutout**, then choose **Export reviewed PDF**.
+4. Select **Check and build PDF**. Under **Similar photo names to review**, each row shows its auto-selected photo. Use **Preview on template** to inspect it. If the full build has blocking issues, the same button shows a one-page draft with any unavailable logo or text left blank. If you choose a different file or resolve an ambiguous match, run the check again. For new cutouts, review each placement page, choose **Approve cutout**, then choose **Export reviewed PDF**.
 
 ## Template and workbook
 
