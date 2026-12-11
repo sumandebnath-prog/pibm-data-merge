@@ -1,85 +1,47 @@
 import { key, studentNameKey, studentRowId } from './workbook.js'
 import { assetChoiceId, assetsIndex, describeFiles, imagePattern, imageStem } from './image-assets.js'
+import { comparePortraitNames, fallbackNameKeys, filePortraitName, primaryNameKeys, studentPortraitName } from './portrait-names.js'
 
 const photoName = (asset) => imageStem(asset.name)
 export const MINIMUM_AUTOMATIC_CONFIDENCE = 86
 
 export const issue = (row, message) => ({ rowId: studentRowId(row), sheet: row.sheet, row: row.row, roll: row.roll, name: row.name, batch: row.batch, message })
 
-function nameParts(name) {
-  const parts = key(name).normalize('NFD').replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
-    .normalize('NFC').match(/[\p{L}\p{M}\p{N}]+/gu) || []
-  if (parts.some((part) => !/\p{L}/u.test(part))) return []
-  return parts.filter((part) => part.length > 1).length >= 2 ? parts : []
-}
-
-function compareParts(first, second) {
-  if (first.join(' ') === second.join(' ')) {
-    return { confidence: 96, reason: 'The name parts are the same after allowing for accents or punctuation.' }
-  }
-  const sameEnds = first[0] === second[0] && first.at(-1) === second.at(-1)
-    && first[0].length > 1 && first.at(-1).length > 1
-  if (sameEnds && first.length !== second.length) {
-    const [shorter, longer] = first.length < second.length ? [first, second] : [second, first]
-    let next = 1
-    for (const part of longer.slice(1, -1)) {
-      if (next < shorter.length - 1 && part === shorter[next]) next++
-    }
-    if (next === shorter.length - 1) {
-      const difference = longer.length - shorter.length
-      return {
-        confidence: Math.max(75, 96 - difference * 4),
-        reason: first.length > second.length
-          ? 'First and last names match. The photo filename leaves out a middle name or initial.'
-          : 'First and last names match. The photo filename adds a middle name or initial.',
+function buildNameIndex(entries, describe) {
+  const primary = new Map(), fallback = new Map()
+  for (const entry of entries) {
+    const name = describe(entry)
+    const candidate = { entry, name }
+    for (const [index, keys] of [[primary, primaryNameKeys(name)], [fallback, fallbackNameKeys(name)]]) {
+      for (const id of keys) {
+        if (!index.has(id)) index.set(id, [])
+        index.get(id).push(candidate)
       }
     }
   }
-  if (sameEnds && first.length === second.length) {
-    const differences = first.slice(1, -1).flatMap((part, i) => part === second[i + 1] ? [] : [[part, second[i + 1]]])
-    if (differences.length && differences.every(([a, b]) => a[0] === b[0] && Math.min(a.length, b.length) === 1)) {
-      return { confidence: Math.max(75, 92 - differences.length * 3), reason: 'First and last names match. A middle initial matches a full middle name.' }
+  return { primary, fallback }
+}
+
+function relatedNames(index, subject, photoFirst = false, includeFallback = false) {
+  const matches = new Map()
+  const collect = (lookup, keys, useFallback) => {
+    for (const candidate of new Set(keys.flatMap((id) => lookup.get(id) || []))) {
+      if (matches.has(candidate.entry)) continue
+      const [student, photo] = photoFirst ? [candidate.name, subject] : [subject, candidate.name]
+      const result = comparePortraitNames(student, photo, useFallback)
+      if (result) matches.set(candidate.entry, { entry: candidate.entry, ...result })
     }
   }
-  if ([...first].sort().join(' ') === [...second].sort().join(' ')) {
-    return { confidence: 82, reason: 'The same name parts appear in a different order.' }
+  collect(index.primary, primaryNameKeys(subject), false)
+  if (includeFallback || ![...matches.values()].some(({ confidence }) => confidence >= MINIMUM_AUTOMATIC_CONFIDENCE)) {
+    collect(index.fallback, fallbackNameKeys(subject), true)
   }
-  return undefined
+  return [...matches.values()]
 }
 
-function partKeys(parts) {
-  return [JSON.stringify(['ends', parts[0], parts.at(-1)]), JSON.stringify(['parts', ...[...parts].sort()])]
-}
-
-function partIndex(entries, nameFor) {
-  const index = new Map()
-  for (const entry of entries) {
-    const parts = nameParts(nameFor(entry))
-    if (!parts.length) continue
-    const match = { entry, parts }
-    for (const id of partKeys(parts)) {
-      if (!index.has(id)) index.set(id, [])
-      index.get(id).push(match)
-    }
-  }
-  return index
-}
-
-function* relatedNames(index, name) {
-  const parts = nameParts(name)
-  if (!parts.length) return
-  const candidates = new Set(partKeys(parts).flatMap((id) => index.get(id) || []))
-  for (const candidate of candidates) {
-    const match = compareParts(parts, candidate.parts)
-    if (match) yield { entry: candidate.entry, ...match }
-  }
-}
-
-function matchesAnotherStudent(index, filename, student) {
-  for (const { entry } of relatedNames(index, filename)) {
-    if (entry !== student) return true
-  }
-  return false
+function matchesAnotherStudent(index, asset, student, confidence) {
+  return relatedNames(index, filePortraitName(asset), true, confidence < 94)
+    .some((match) => match.entry !== student && match.confidence >= MINIMUM_AUTOMATIC_CONFIDENCE)
 }
 
 function reviewIssue(row, candidates, message) {
@@ -116,7 +78,7 @@ export function planPortraits(rows, sources, photoChoices, identityRows = rows) 
       photos, nameCounts, files: assetsIndex(photos),
       byId: new Map(photos.map((asset) => [assetChoiceId(asset), asset])),
       names: assetsIndex(photos, (asset) => [studentNameKey(photoName(asset))]),
-      photoParts: partIndex(photos, photoName), rowParts: partIndex(batchRows, (row) => row.name),
+      photoParts: buildNameIndex(photos, filePortraitName), rowParts: buildNameIndex(batchRows, studentPortraitName),
     }]
   }))
 
@@ -129,11 +91,14 @@ export function planPortraits(rows, sources, photoChoices, identityRows = rows) 
     const exact = (row.photoFile ? index.files.get(key(row.photoFile.replace(/\\/g, '/'))) : index.names.get(exactName)) || []
     const approximate = !row.photoFile && !exact.length
     const candidates = approximate
-      ? [...relatedNames(index.photoParts, row.name)].map(({ entry, ...match }) => ({ asset: entry, ...match }))
+      ? relatedNames(index.photoParts, studentPortraitName(row)).map(({ entry, ...match }) => ({ asset: entry, ...match }))
         .sort((a, b) => b.confidence - a.confidence || a.asset.path.localeCompare(b.asset.path))
       : exact.map((asset) => ({ asset }))
     const savedChoice = photoChoices.get(studentRowId(row))
     const best = candidates[0]
+    const eligible = approximate && best?.confidence >= MINIMUM_AUTOMATIC_CONFIDENCE
+      ? candidates.filter(({ confidence }) => confidence >= MINIMUM_AUTOMATIC_CONFIDENCE)
+      : candidates
     let problem
     if (savedChoice && !index.byId.has(savedChoice)) {
       problem = 'The selected portrait changed or is no longer in this batch folder. Choose it again.'
@@ -141,11 +106,11 @@ export function planPortraits(rows, sources, photoChoices, identityRows = rows) 
       if (!best) {
         problem = row.photoFile ? 'The Photo File value was not found in this batch folder.'
           : 'No clear name match in this batch folder. Choose the correct portrait if it is present.'
-      } else if (candidates.length > 1 || (!row.photoFile && index.nameCounts.get(exactName) > 1)) {
+      } else if (eligible.length > 1 || (!row.photoFile && index.nameCounts.get(exactName) > 1)) {
         problem = 'More than one student or portrait fits this name. Choose the correct portrait.'
       } else if (approximate && best.confidence < MINIMUM_AUTOMATIC_CONFIDENCE) {
         problem = best.reason + ' Choose the portrait if you can confirm it belongs to this student.'
-      } else if (approximate && matchesAnotherStudent(index.rowParts, photoName(best.asset), row)) {
+      } else if (approximate && matchesAnotherStudent(index.rowParts, best.asset, row, best.confidence)) {
         problem = 'This photo name also fits another student in this batch. Choose the correct portrait.'
       }
     }
