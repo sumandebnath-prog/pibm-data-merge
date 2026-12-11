@@ -176,7 +176,7 @@ async function assetBytes(url) {
   return response.arrayBuffer()
 }
 
-const fontUrl = (name) => import.meta.env.BASE_URL + 'fonts/SourceSans3-' + name + '.ttf'
+const fontUrl = (name) => import.meta.env.BASE_URL.replace(/\/?$/, '/') + 'fonts/SourceSans3-' + name + '.ttf'
 const issue = (row, message) => ({ sheet: row?.sheet, row: row?.row, roll: row?.roll, message })
 
 export async function generatePlacementPdf({ rows, sources, logoAssets, date, workbookHash }, progress) {
