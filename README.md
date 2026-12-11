@@ -1,5 +1,11 @@
 # PIBM Placement PDF Studio
 
+## Project documentation
+
+- [Project Bible](docs/PROJECT_BIBLE.md) covers both tools, the Studio architecture, data contracts, quality checks, and release workflow.
+- [Current handoff](docs/HANDOFF.md) records the release, test evidence, known blockers, and recent tasks.
+- [Agent instructions](AGENTS.md) describe which documentation to update as work progresses.
+
 ## Run the prototype
 
 Open a terminal in this folder and run the following commands. The local workflow accepts ordinary local folders and Drive-synced folders without signing in to Google.
