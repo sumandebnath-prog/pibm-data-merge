@@ -17,9 +17,10 @@ const fields = {
   photoFile: ['photofile', 'studentphotofile'],
   logoFile: ['logofile', 'companylogofile'],
 }
-const required = ['roll', 'name', 'company', 'role', 'sector', 'package', 'course', 'specialization', 'city', 'college']
+const required = ['name', 'company', 'role', 'sector', 'package', 'course', 'specialization', 'city', 'college']
 export const clean = (value) => String(value ?? '').trim()
 export const key = (value) => clean(value).normalize('NFKC').toLowerCase()
+export const studentNameKey = (value) => key(value).replace(/[\s_]+/gu, ' ').trim()
 export const displayText = (value) => clean(value).replace(/\s+/gu, ' ')
 
 function batchRange(value) {
@@ -97,15 +98,16 @@ export function parseWorkbook(bytes, defaultBatch) {
       if (page.batch && sheetBatch && key(page.batch) !== key(sheetBatch)) {
         issues.push({ ...page, message: 'Batch conflicts with worksheet batch ' + sheetBatch + '.' })
       }
-      page.identity = JSON.stringify([key(page.batch), key(page.roll)])
-      if (page.batch && page.roll && ids.has(page.identity)) {
-        const earlier = ids.get(page.identity)
-        issues.push({ ...page, message: 'Duplicate student ID in this batch. Also at ' + earlier.sheet + ', row ' + earlier.row + '.' })
-      } else if (page.batch && page.roll) ids.set(page.identity, page)
+      if (page.batch && page.roll) {
+        const id = JSON.stringify([key(page.batch), key(page.roll)])
+        const earlier = ids.get(id)
+        if (earlier) issues.push({ ...page, message: 'Duplicate student ID in this batch. Also at ' + earlier.sheet + ', row ' + earlier.row + '.' })
+        else ids.set(id, page)
+      }
       rows.push(page)
     })
   }
-  if (!rows.length) issues.push({ message: 'No student rows found. Use a header with Name, Roll No and Company.' })
+  if (!rows.length) issues.push({ message: 'No student rows found. Use a header with Name and Company.' })
   if (rows.length > MAX_STUDENTS) issues.push({ message: 'One run supports up to 5,000 students.' })
   const batches = [...new Map(rows.filter((row) => row.batch).map((row) => [key(row.batch), row.batch])).values()]
   return { rows, batches, issues, recognizedSheets, ignoredSheets }

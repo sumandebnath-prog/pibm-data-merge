@@ -36,7 +36,7 @@ self.onmessage = async ({ data }) => {
     }
     const logoAssets = await loadSource(data.logos)
     const result = await generatePlacementPdf({
-      rows: workbook.rows, sources, logoAssets, date: data.date, workbookHash,
+      rows: workbook.rows, sources, logoAssets, date: data.date, workbookHash, photoChoices: data.photoChoices,
     }, (done, total, status) => self.postMessage({ type: 'progress', done, total, status }))
     if (result.issues) self.postMessage({ type: 'issues', issues: result.issues })
     else self.postMessage({ type: 'finished', ...result }, [result.pdf.buffer])

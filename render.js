@@ -1,6 +1,6 @@
 import { PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
-import { key, displayText } from './workbook.js'
+import { key, displayText, studentNameKey } from './workbook.js'
 import { readDriveFile } from './drive.js'
 import templateUrl from './output/pdf/placement-template.pdf?url'
 
@@ -36,11 +36,15 @@ export function sha256(bytes) {
     Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join(''))
 }
 
-function assetsIndex(entries = []) {
+function assetKeys(asset) {
+  return [asset.path, asset.name, asset.name.replace(imagePattern, '')].map(key)
+}
+
+function assetsIndex(entries, keysFor = assetKeys) {
   const index = new Map()
   for (const asset of entries) {
     if (!imagePattern.test(asset.name)) continue
-    for (const value of new Set([asset.path, asset.name, asset.name.replace(/\.[^.]+$/, '')].map(key))) {
+    for (const value of new Set(keysFor(asset))) {
       if (!index.has(value)) index.set(value, [])
       index.get(value).push(asset)
     }
@@ -177,9 +181,84 @@ async function assetBytes(url) {
 }
 
 const fontUrl = (name) => import.meta.env.BASE_URL.replace(/\/?$/, '/') + 'fonts/SourceSans3-' + name + '.ttf'
-const issue = (row, message) => ({ sheet: row?.sheet, row: row?.row, roll: row?.roll, message })
+const issue = (row, message) => ({ sheet: row.sheet, row: row.row, roll: row.roll, name: row.name, batch: row.batch, message })
 
-export async function generatePlacementPdf({ rows, sources, logoAssets, date, workbookHash }, progress) {
+function portraitChoiceId(asset) {
+  return asset.source === 'drive'
+    ? JSON.stringify(['drive', asset.id, asset.version])
+    : JSON.stringify(['local', asset.path, asset.file.size, asset.file.lastModified])
+}
+
+function portraitReview(row, candidates, message) {
+  const paths = new Map()
+  for (const asset of candidates) paths.set(asset.path, (paths.get(asset.path) || 0) + 1)
+  return {
+    ...issue(row, message),
+    review: {
+      rowId: JSON.stringify([row.sheet, row.row]),
+      choices: candidates.map((asset) => ({
+        id: portraitChoiceId(asset),
+        label: asset.path + (paths.get(asset.path) > 1 && asset.source === 'drive' ? ' · Drive ID ' + asset.id : ''),
+      })),
+    },
+  }
+}
+
+function planPortraits(rows, sources, photoChoices) {
+  const photoIndexes = new Map(sources.map(({ batch, assets }) => [key(batch), {
+    files: assetsIndex(assets),
+    names: assetsIndex(assets, (asset) => [studentNameKey(asset.name.replace(imagePattern, ''))]),
+  }]))
+  const nameCounts = new Map()
+  const nameId = (row) => JSON.stringify([key(row.batch), studentNameKey(row.name)])
+  for (const row of rows) {
+    const id = nameId(row)
+    nameCounts.set(id, (nameCounts.get(id) || 0) + 1)
+  }
+
+  const issues = []
+  const portraits = new Map()
+  const claimed = new Map()
+  for (const row of rows) {
+    const index = photoIndexes.get(key(row.batch))
+    const candidates = (row.photoFile
+      ? index?.files.get(key(row.photoFile.replace(/\\/g, '/')))
+      : index?.names.get(studentNameKey(row.name))) || []
+    const rowId = JSON.stringify([row.sheet, row.row])
+    const savedChoice = photoChoices.get(rowId)
+    if (!candidates.length) {
+      const expected = row.photoFile ? 'filename “' + row.photoFile + '”' : 'full name “' + row.name + '”'
+      issues.push(issue(row, 'No portrait matches the exact ' + expected + ' in this batch folder.'))
+      continue
+    }
+    const needsReview = candidates.length > 1 || (!row.photoFile && nameCounts.get(nameId(row)) > 1)
+    const selection = savedChoice ? candidates.filter((asset) => portraitChoiceId(asset) === savedChoice) : candidates
+    if ((needsReview && !savedChoice) || selection.length !== 1) {
+      const message = savedChoice
+        ? 'The selected portrait changed or is no longer unique. Review the current files.'
+        : 'Ambiguous portrait match for “' + row.name + '” in this batch. Review the matching rows and files.'
+      issues.push(portraitReview(row, candidates, message))
+      continue
+    }
+    const portrait = selection[0]
+    portraits.set(row, { portrait, reviewed: Boolean(savedChoice) })
+    const assetId = portrait.source === 'drive' ? portrait.id : portrait
+    if (!claimed.has(assetId)) claimed.set(assetId, [])
+    claimed.get(assetId).push({ row, candidates })
+  }
+  for (const claims of claimed.values()) {
+    if (claims.length < 2) continue
+    claims.forEach(({ row, candidates }, index) => {
+      const other = claims[index === 0 ? 1 : 0].row
+      issues.push(portraitReview(row, candidates, 'The same portrait file is selected for another row at ' + other.sheet + ', row ' + other.row + '. Choose distinct portraits.'))
+    })
+  }
+  return { portraits, issues }
+}
+
+export async function generatePlacementPdf({ rows, sources, logoAssets, date, workbookHash, photoChoices = new Map() }, progress) {
+  const { portraits, issues } = planPortraits(rows, sources, photoChoices)
+  if (issues.length) return { issues }
   const [templateBytes, regular, bold] = await Promise.all([
     assetBytes(templateUrl), assetBytes(fontUrl('Regular')), assetBytes(fontUrl('Bold')),
   ])
@@ -193,21 +272,12 @@ export async function generatePlacementPdf({ rows, sources, logoAssets, date, wo
     bold: await document.embedFont(bold, { subset: true }),
   }
   const charsets = Object.fromEntries(Object.entries(fonts).map(([style, font]) => [style, new Set(font.getCharacterSet())]))
-  const photoIndexes = new Map(sources.map(({ batch, assets }) => [key(batch), assetsIndex(assets)]))
   const logoIndex = assetsIndex(logoAssets)
-  const issues = []
   const planned = []
-  const photosUsed = new Map()
   const companiesByLogo = new Map()
   for (const row of rows) {
     const report = (message) => issues.push(issue(row, message))
-    let portrait, logo
-    try {
-      portrait = exactAsset(photoIndexes.get(key(row.batch)), row.photoFile || row.roll, 'student portrait')
-      const earlier = photosUsed.get(portrait)
-      if (earlier) report('This portrait file is assigned to another student at ' + earlier.sheet + ', row ' + earlier.row + '.')
-      else photosUsed.set(portrait, row)
-    } catch (error) { report(error.message) }
+    let logo
     try {
       logo = exactAsset(logoIndex, row.logoFile || row.company, 'company logo')
       const earlier = companiesByLogo.get(logo)
@@ -220,7 +290,8 @@ export async function generatePlacementPdf({ rows, sources, logoAssets, date, wo
       try { fits.push([name, fitText(value, spec, fonts[spec.style], charsets[spec.style])]) }
       catch (error) { report(name + ': ' + error.message) }
     }
-    planned.push({ row, portrait, logo, fits })
+    const { portrait, reviewed } = portraits.get(row)
+    planned.push({ row, portrait, reviewed, logo, fits })
   }
   if (issues.length) return { issues }
 
@@ -235,7 +306,7 @@ export async function generatePlacementPdf({ rows, sources, logoAssets, date, wo
   }
   for (const [index, plan] of planned.entries()) {
     if (index % 25 === 0) progress(index, planned.length, 'Validating images and drawing pages')
-    const { row, portrait, logo, fits } = plan
+    const { row, portrait, reviewed, logo, fits } = plan
     let photo
     try {
       photo = await prepareImage(portrait, true)
@@ -272,8 +343,9 @@ export async function generatePlacementPdf({ rows, sources, logoAssets, date, wo
     contain(page, logoResult.image, logoFrame, false)
     for (const [name, fitted] of fits) drawText(page, fitted, layout[name], fonts[layout[name].style])
     manifests.push({
-      page: index + 1, sheet: row.sheet, row: row.row, studentId: row.roll, batch: row.batch,
+      page: index + 1, sheet: row.sheet, row: row.row, studentId: row.roll || null, studentName: row.name, batch: row.batch,
       company: row.company, portrait: portrait.path, portraitHash: photo.sourceHash, logo: logo.path, logoHash: logoResult.hash,
+      portraitMatch: reviewed ? 'reviewed' : row.photoFile ? 'explicit filename' : 'exact full name',
       renderedFields: Object.fromEntries(fits.map(([name, fitted]) => [name, fitted.lines.join(' ')])),
     })
   }

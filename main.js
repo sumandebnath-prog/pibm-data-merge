@@ -8,6 +8,10 @@ let validWorkbook = false
 let studentCount = 0
 let busy = false
 let batches = []
+let currentIssues = []
+let issuePage = 0
+const issuePageSize = 30
+const photoChoices = new Map()
 const downloadUrls = new Set()
 
 function resetDownloads() {
@@ -26,17 +30,51 @@ function addDownload(id, contents, type) {
   $(id).hidden = false
 }
 
-function showIssues(issues) {
-  $('issues').hidden = !issues.length
-  $('issuesCount').textContent = issues.length ? issues.length.toLocaleString() + ' blocking issue(s). The list shows up to 30.' : ''
-  $('issueList').replaceChildren(...issues.slice(0, 30).map((issue) => {
+function renderIssuePage() {
+  const start = issuePage * issuePageSize
+  const end = Math.min(start + issuePageSize, currentIssues.length)
+  $('issuesCount').textContent = currentIssues.length
+    ? currentIssues.length.toLocaleString() + ' blocking issue(s). Showing ' + (start + 1) + '–' + end + '.'
+    : ''
+  $('issueList').start = start + 1
+  $('issueNavigation').hidden = currentIssues.length <= issuePageSize
+  $('previousIssues').disabled = issuePage === 0
+  $('nextIssues').disabled = end >= currentIssues.length
+  $('issueList').replaceChildren(...currentIssues.slice(start, end).map((issue) => {
     const item = document.createElement('li')
-    const where = [issue.sheet, issue.row && 'row ' + issue.row, issue.roll].filter(Boolean)
+    const where = [issue.sheet, issue.row && 'row ' + issue.row, issue.batch, issue.name, issue.roll].filter(Boolean)
     item.textContent = (where.length ? where.join(' · ') + ' — ' : '') + issue.message
+    if (issue.review) {
+      const { rowId, choices } = issue.review
+      const label = document.createElement('label')
+      label.textContent = 'Choose portrait for ' + issue.name + ' (row ' + issue.row + ')'
+      const select = document.createElement('select')
+      select.add(new Option('Choose a matching file', ''))
+      for (const choice of choices) select.add(new Option(choice.label, choice.id))
+      const savedChoice = photoChoices.get(rowId)
+      if (choices.some((choice) => choice.id === savedChoice)) select.value = savedChoice
+      select.onchange = () => {
+        if (select.value) photoChoices.set(rowId, select.value)
+        else photoChoices.delete(rowId)
+      }
+      label.append(select)
+      item.append(label)
+    }
     return item
   }))
-  if (issues.length) addDownload('report', JSON.stringify(issues.map(({ sheet, row, roll, message }) =>
-    ({ sheet, row, roll, message })), null, 2), 'application/json')
+}
+
+$('previousIssues').onclick = () => { issuePage--; renderIssuePage() }
+$('nextIssues').onclick = () => { issuePage++; renderIssuePage() }
+
+function showIssues(issues) {
+  currentIssues = issues
+  issuePage = 0
+  $('issues').hidden = !issues.length
+  $('reviewHint').hidden = !issues.some((issue) => issue.review)
+  renderIssuePage()
+  if (issues.length) addDownload('report', JSON.stringify(issues.map(({ sheet, row, roll, name, batch, message, review }) =>
+    ({ sheet, row, roll, name, batch, message, matchingFiles: review?.choices.map(({ label }) => label) })), null, 2), 'application/json')
 }
 
 function folderFields(name, description) {
@@ -61,7 +99,7 @@ function setupSources(batchNames) {
 
 function setBusy(state) {
   busy = state
-  for (const input of document.querySelectorAll('main input')) input.disabled = state
+  for (const input of document.querySelectorAll('main input, main select')) input.disabled = state
   $('generate').disabled = state || !validWorkbook
   $('cancel').hidden = !state
 }
@@ -117,6 +155,7 @@ function importWorkbook() {
   if (!file || busy) return
   worker?.terminate()
   worker = makeWorker()
+  photoChoices.clear()
   resetDownloads()
   showIssues([])
   validWorkbook = false
@@ -130,6 +169,12 @@ function importWorkbook() {
 
 $('workbook').onchange = importWorkbook
 $('defaultBatch').onchange = importWorkbook
+$('portraitSources').addEventListener('change', () => {
+  photoChoices.clear()
+  resetDownloads()
+  showIssues([])
+  $('jobStatus').textContent = ''
+})
 
 function sourceFrom(container) {
   return {
@@ -145,7 +190,7 @@ $('generate').onclick = () => {
   setBusy(true)
   $('jobStatus').textContent = 'Preparing ' + studentCount.toLocaleString() + ' students…'
   worker.postMessage({
-    action: 'generate', date: $('cutoff').value.trim(),
+    action: 'generate', date: $('cutoff').value.trim(), photoChoices,
     sources: [...$('portraitSources').children].map((section, i) => ({ batch: batches[i], ...sourceFrom(section) })),
     logos: sourceFrom($('logoSource').firstElementChild),
   })

@@ -12,15 +12,15 @@ Open the loopback URL printed by Vite in desktop Chrome or Edge. Run `npm.cmd ru
 1. Upload the workbook. Review the detected batches and the imported and skipped sheets.
 2. Enter the results cutoff label, for example `1 December 2026`. It is a publishing label and does not filter the workbook.
 3. Choose one portrait folder per batch and one shared logo folder. A source can be local or a Drive link.
-4. Select **Check and build PDF**. Resolve any issues listed by sheet and row. Download the PDF and page manifest when the job passes.
+4. Select **Check and build PDF**. Review any ambiguous portraits by sheet and row, choose the correct files, and run the check again. Download the PDF and page manifest when the job passes.
 
 ## Template and workbook
 
 The [blank A4 master](output/pdf/placement-template.pdf) keeps the institutional branding, fixed labels and original page artwork. The sample student, portrait, company logo, batch line, and cutoff were removed. Reusable field measurements are in [render.js](render.js). The original PDF embeds subsets of Alfabet and Avant Garde. The prototype embeds [Source Sans 3](https://github.com/adobe-fonts/source-sans/blob/release/LICENSE.md) for variable text. Exact typography needs full source fonts with suitable embedding rights.
 
-Use `Roll No`, `Name`, `Company`, `Profile`, `Sector`, `Package`, `Course`, `Specialization`, `Native City`, and `Grad College`. `Native State` is optional. Use a `Batch` or `Cohort` column, a batch-named tab such as `2025-27`, or an explicit default. Duplicate batch and roll number pairs block export. Keep roll numbers as text if they have leading zeros. Plain numeric packages are printed with `LPA`, consistent with the reference. Enter explicit units in Excel if there is any ambiguity.
+Use `Name`, `Company`, `Profile`, `Sector`, `Package`, `Course`, `Specialization`, `Native City`, and `Grad College`. `Roll No` and `Native State` are optional. Use a `Batch` or `Cohort` column, a batch-named tab such as `2025-27`, or an explicit default. Duplicate batch and roll number pairs block export when roll numbers are supplied. Keep roll numbers as text if they have leading zeros. Plain numeric packages are printed with `LPA`, consistent with the reference. Enter explicit units in Excel if there is any ambiguity.
 
-Use PNG, JPEG, or WebP for image assets. Use transparent portraits. For company logos, create a reviewed PNG library from any SVG, AI, EPS or PDF masters. Name each portrait by the exact roll number and each logo by the exact company name. Optional `Photo File` and `Logo File` columns can specify an exact filename or a relative path inside its source folder. The card displays the logo from the source catalog, and the page manifest records the workbook company value.
+Use PNG, JPEG, or WebP for image assets. Use transparent portraits. The app matches the portrait filename, without its extension, to the student's full name in that batch. Case, repeated spaces, and underscores are treated as formatting. Each name part, accent, punctuation mark other than underscores, and name order is preserved. Name logos after the exact company name. Optional `Photo File` and `Logo File` columns can specify an exact filename or a relative path inside its source folder for existing workbooks. The page manifest records the company, portrait file, and how the portrait was matched.
 
 ## Feasibility and costs
 
@@ -70,7 +70,7 @@ Sources [MediaPipe Image Segmenter](https://developers.google.com/edge/mediapipe
 
 | Risk | Prototype control |
 | --- | --- |
-| Similar or reordered names | Exact roll number within the selected batch or an explicit workbook file mapping. Full-name, substring, first-and-last, and token-order guesses are excluded. Ambiguous asset matches block export. |
+| Similar, reordered, or identical names | A unique exact full name within the selected batch matches automatically. Multiple students with the same full name or multiple matching files require review. Select one portrait per row in the app. A shared file remains blocked. |
 | Same photo used for two students | File identity, source SHA-256, and a hash of canonical decoded portrait pixels. Lossy recompression or significant cropping requires a production similarity review stage. |
 | Wrong data | Required values from formatted workbook cells, conflicting-batch and duplicate-ID checks, and row/page provenance. A wrong value in the source workbook or a correctly labelled file containing the wrong person still requires human verification. |
 | Long text and missing glyphs | Measure by embedded font, wrap into allowed lines, and reduce to the readable minimum. Block fields that cannot fit or use unsupported glyphs. |
@@ -79,7 +79,7 @@ Sources [MediaPipe Image Segmenter](https://developers.google.com/edge/mediapipe
 
 ## Production path to 5,000 real portraits
 
-1. Confirm the identifier and approved logo catalog. Check real samples with permission. Approve the original design, fonts, cropping, and minimum type sizes with the design team.
+1. Confirm the name and filename conventions and approved logo catalog. Check real samples with permission. Approve the original design, fonts, cropping, and minimum type sizes with the design team.
 2. Validate the public Drive key and approved test folders against the hosted origin. Exercise inaccessible folders, restricted downloads, quota throttling, and a file changing midway through a job. Add durable local checkpoints.
 3. Add local mask generation, a human review screen and perceptual duplicate candidates. Keep identification decisions attached to an exact row and asset ID, with approvals in the manifest.
 4. Add a memory-bounded production renderer. Checkpoint page chunks on disk and assemble a single final PDF on the team workstation. This prototype holds the PDF object graph in memory and caps prepared images at 320 MiB. Five thousand images averaging 100 KB already total roughly 500 MB before PDF overhead. Measure actual file sizes and workstation performance.

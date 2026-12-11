@@ -24,7 +24,7 @@
     </section>
     <section class="card" id="assets" hidden aria-labelledby="assetsTitle">
       <h2 id="assetsTitle">Image sources</h2>
-      <p>Use one local folder or publicly viewable Google Drive folder per batch. Name portraits by roll number or set <strong>Photo File</strong> in Excel. Use approved transparent portraits.</p>
+      <p>Use one local folder or publicly viewable Google Drive folder per batch. Name each transparent portrait with the student's full name as it appears in Excel. Roll numbers are optional.</p>
       <div id="portraitSources" class="source-grid"></div>
       <div id="logoSource" class="source-grid"></div>
     </section>
@@ -44,7 +44,12 @@
     <section class="card" id="issues" hidden aria-labelledby="issuesTitle">
       <h2 id="issuesTitle">Issues to resolve</h2>
       <p id="issuesCount"></p>
+      <p id="reviewHint" hidden>Choose the correct portrait for each flagged row, then select <strong>Check and build PDF</strong> again.</p>
       <ol id="issueList"></ol>
+      <div id="issueNavigation" class="actions" hidden>
+        <button id="previousIssues" class="secondary" type="button">Previous issues</button>
+        <button id="nextIssues" class="secondary" type="button">Next issues</button>
+      </div>
     </section>
   </main>
   <script type="module" src="/main.js"></script>

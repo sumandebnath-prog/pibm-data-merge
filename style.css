@@ -18,7 +18,7 @@ label{display:grid;gap:5px;min-width:0;font-weight:600}
 label span{font-size:.8rem;color:#51667e;font-weight:400}
 label:has(span){display:block}
 label:has(span) input{display:block;margin-top:5px}
-input{width:100%;min-width:0;border:1px solid #a9bbcd;border-radius:7px;padding:8px;font:inherit;background:#f7faff;color:#142844}
+input,select{width:100%;min-width:0;border:1px solid #a9bbcd;border-radius:7px;padding:8px;font:inherit;background:#f7faff;color:#142844}
 .source{min-width:0;border:1px solid #cfdce8;border-radius:9px;padding:11px 13px 13px;display:grid;gap:10px;background:#f6faff}
 .source legend{font-weight:700;padding:0 5px;overflow-wrap:anywhere}
 #portraitSources,#logoSource{margin-top:12px}
@@ -28,5 +28,6 @@ button:disabled{opacity:.55;cursor:default}
 :focus-visible{outline:3px solid #bd6900;outline-offset:2px}
 progress{width:100%;margin-top:12px}
 #issueList{color:#822f21;overflow-wrap:anywhere;padding-left:22px}
+#issueList label{color:#142844;margin:6px 0 12px;max-width:38rem}
 #workbookStatus,#jobStatus{overflow-wrap:anywhere}
 @media(max-width:530px){.wrap{width:calc(100% - 24px)}.card{padding:14px}.masthead{align-items:flex-start}}
