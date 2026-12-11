@@ -13,6 +13,15 @@ async function sendFinishedPdf(job) {
   self.postMessage({ type: 'finished', ...result }, [result.pdf.buffer])
 }
 
+function previewPreparedPage(review, page) {
+  // Copying a page flushes assets in the shared PDF document, so serialize previews and export.
+  const preview = (review.previewQueue ?? Promise.resolve()).then(() => {
+    if (pendingReview === review) return previewPlacementPage(review.document, page)
+  })
+  review.previewQueue = preview.then(() => {}, () => {})
+  return preview
+}
+
 async function handleCutoutReview(data) {
   const review = pendingReview
   if (!review || data.reviewId !== review.id) return
@@ -21,6 +30,8 @@ async function handleCutoutReview(data) {
       throw new Error('Review and approve each new cutout before exporting.')
     }
     for (const entry of review.cutouts.values()) review.manifest.pages[entry.page - 1].cutoutReview = 'approved'
+    await review.previewQueue
+    if (pendingReview !== review) return
     await sendFinishedPdf(review)
     pendingReview = undefined
     return
@@ -30,7 +41,7 @@ async function handleCutoutReview(data) {
   if (!entry) return
   if (data.action === 'previewCutout') {
     try {
-      const pdf = await previewPlacementPage(review.document, entry.page)
+      const pdf = await previewPreparedPage(review, entry.page)
       if (pendingReview !== review) return
       entry.previewed = true
       self.postMessage({ type: 'cutoutPreview', reviewId: review.id, page: entry.page, pdf }, [pdf.buffer])
@@ -42,6 +53,17 @@ async function handleCutoutReview(data) {
   } else if (entry.previewed && ['approved', 'replace', 'pending'].includes(data.decision)) {
     entry.decision = data.decision
     self.postMessage({ type: 'cutoutDecision', reviewId: review.id, page: entry.page, decision: entry.decision })
+  }
+}
+
+async function handleMatchPreview({ reviewId, page, requestId }) {
+  const review = pendingReview
+  if (review?.id !== reviewId || !review.matchPages.has(page)) return
+  try {
+    const pdf = await previewPreparedPage(review, page)
+    if (pendingReview === review) self.postMessage({ type: 'matchPreview', requestId, pdf }, [pdf.buffer])
+  } catch (error) {
+    if (pendingReview === review) self.postMessage({ type: 'matchPreviewError', requestId, message: error.message })
   }
 }
 
@@ -62,6 +84,10 @@ self.onmessage = async ({ data }) => {
     }
     if (['previewCutout', 'decideCutout', 'exportCutouts'].includes(data.action)) {
       await handleCutoutReview(data)
+      return
+    }
+    if (data.action === 'previewMatch') {
+      await handleMatchPreview(data)
       return
     }
     pendingReview = undefined
@@ -97,7 +123,11 @@ self.onmessage = async ({ data }) => {
       .filter((page) => page.portraitBackground === 'removed')
       .map(({ page, studentName, batch, portrait }) => ({ page, studentName, batch, portrait, decision: 'pending' }))
     if (entries.length) {
-      pendingReview = { ...result, id: ++nextReviewId, cutouts: new Map(entries.map((entry) => [entry.page, entry])) }
+      pendingReview = {
+        ...result, id: ++nextReviewId,
+        cutouts: new Map(entries.map((entry) => [entry.page, entry])),
+        matchPages: new Set(matches.map((match) => match.page)),
+      }
       self.postMessage({ type: 'reviewCutouts', reviewId: pendingReview.id, entries })
     } else {
       await sendFinishedPdf(result)

@@ -14,11 +14,16 @@ let currentMatches = []
 let matchPage = 0
 let reviewFiles = new Map()
 let cutoutReview
+let finishedPdf
+let matchPreview
+let nextMatchRequest = 0
 const issuePageSize = 30
 const photoChoices = new Map()
 const downloadUrls = new Set()
 
 function resetDownloads() {
+  finishedPdf = undefined
+  closeMatchPreview()
   for (const url of downloadUrls) URL.revokeObjectURL(url)
   downloadUrls.clear()
   for (const id of ['pdf', 'manifest', 'report']) {
@@ -28,10 +33,12 @@ function resetDownloads() {
 }
 
 function addDownload(id, contents, type) {
-  const url = URL.createObjectURL(new Blob([contents], { type }))
+  const blob = new Blob([contents], { type })
+  const url = URL.createObjectURL(blob)
   downloadUrls.add(url)
   $(id).href = url
   $(id).hidden = false
+  return blob
 }
 
 const searchKey = (value) => value.trim().normalize('NFKC').toLowerCase()
@@ -184,13 +191,76 @@ function renderMatchPage() {
     reason.textContent = match.message
     const location = document.createElement('p')
     location.textContent = 'Batch ' + match.batch + ' · ' + match.sheet + ', row ' + match.row + ' · PDF page ' + match.page
-    item.append(details, reason, location)
+    const preview = document.createElement('button')
+    preview.type = 'button'
+    preview.className = 'secondary match-preview-button'
+    preview.textContent = 'Preview on template'
+    preview.setAttribute('aria-label', 'Preview on template for ' + match.name + ', page ' + match.page)
+    preview.setAttribute('aria-haspopup', 'dialog')
+    preview.onclick = () => openMatchPreview(match)
+    item.append(details, reason, location, preview)
     const savedFile = reviewFiles.get(searchKey(match.batch))?.find(({ id }) => id === photoChoices.get(match.rowId))
     if (savedFile) item.append(choiceNote(savedFile.label, match.rowId))
     item.append(photoPicker(match.batch, match.rowId))
     return item
   }))
+  updateMatchPreviewButtons()
 }
+
+function updateMatchPreviewButtons() {
+  const ready = Boolean(finishedPdf || cutoutReview)
+  $('photoMatchPreviewHint').hidden = !currentMatches.length || ready
+  for (const button of $('photoMatchList').querySelectorAll('.match-preview-button')) button.disabled = busy || !ready
+}
+
+function clearMatchPreview() {
+  matchPreview?.controller.abort()
+  matchPreview = undefined
+  $('photoMatchCanvas').replaceChildren()
+  $('photoMatchCanvas').hidden = true
+}
+
+function closeMatchPreview() {
+  clearMatchPreview()
+  $('photoMatchDialog').close()
+}
+
+function openMatchPreview(match) {
+  if (busy || (!finishedPdf && !cutoutReview) || $('photoMatchDialog').open) return
+  const preview = { match, id: ++nextMatchRequest, controller: new AbortController() }
+  matchPreview = preview
+  $('photoMatchDialogTitle').textContent = match.name
+  $('photoMatchDialogDetails').textContent = match.photo + ' · ' + match.confidence + '% name match · PDF page ' + match.page
+  $('photoMatchPreviewStatus').textContent = 'Rendering template preview…'
+  $('photoMatchPreviewStatus').hidden = false
+  $('photoMatchDialog').showModal()
+  if (finishedPdf) {
+    void showMatchPreview(preview, finishedPdf, match.page)
+  } else {
+    worker.postMessage({ action: 'previewMatch', reviewId: cutoutReview.id, page: match.page, requestId: preview.id })
+  }
+}
+
+async function showMatchPreview(preview, source, page = 1, errorMessage) {
+  try {
+    if (errorMessage) throw new Error(errorMessage)
+    const { renderPlacementPreview } = await import('./cutout-preview.js')
+    const canvas = await renderPlacementPreview(source, page, preview.controller.signal)
+    if (matchPreview !== preview) return
+    describePreviewCanvas(canvas, preview.match.name)
+    $('photoMatchCanvas').replaceChildren(canvas)
+    $('photoMatchCanvas').hidden = false
+    $('photoMatchPreviewStatus').hidden = true
+  } catch (error) {
+    if (matchPreview !== preview) return
+    $('photoMatchPreviewStatus').textContent = 'Could not show this preview. Close it and try again. ' + error.message
+  }
+}
+
+$('closePhotoMatchPreview').onclick = closeMatchPreview
+$('photoMatchDialog').addEventListener('close', () => {
+  if (!$('photoMatchDialog').open) clearMatchPreview()
+})
 
 function showPhotoMatches(matches = [], files = new Map()) {
   currentMatches = matches
@@ -229,6 +299,7 @@ function setBusy(state) {
   $('generate').disabled = state || !validWorkbook
   $('cancel').hidden = !state
   if (cutoutReview) updateCutoutControls()
+  updateMatchPreviewButtons()
 }
 
 function clearCutoutReview() {
@@ -236,6 +307,7 @@ function clearCutoutReview() {
   $('cutoutReview').hidden = true
   $('cutoutStudent').replaceChildren()
   $('cutoutPreview').replaceChildren()
+  updateMatchPreviewButtons()
 }
 
 function discardGeneratedWork() {
@@ -282,6 +354,7 @@ function reviewCutouts(data) {
     entry.studentName + ' · Batch ' + entry.batch + ' · Page ' + entry.page,
   )))
   $('cutoutReview').hidden = false
+  updateMatchPreviewButtons()
   requestCutoutPreview(0)
   $('cutoutReview').scrollIntoView({ block: 'start' })
 }
@@ -294,17 +367,21 @@ function describeCutout(entry) {
   }[entry.decision]
 }
 
+function describePreviewCanvas(canvas, name) {
+  canvas.setAttribute('role', 'img')
+  canvas.setAttribute('aria-label', 'Placement template preview for ' + name)
+}
+
 async function showCutoutPreview(data) {
   const review = cutoutReview
   const entry = review?.entries[review.index]
   if (!entry || data.reviewId !== review.id || data.page !== entry.page) return
   try {
     if (data.type === 'cutoutPreviewError') throw new Error(data.message)
-    const { renderCutoutPreview } = await import('./cutout-preview.js')
-    const canvas = await renderCutoutPreview(data.pdf)
+    const { renderPlacementPreview } = await import('./cutout-preview.js')
+    const canvas = await renderPlacementPreview(data.pdf)
     if (cutoutReview !== review || review.entries[review.index] !== entry) return
-    canvas.setAttribute('role', 'img')
-    canvas.setAttribute('aria-label', 'Placement template preview for ' + entry.studentName)
+    describePreviewCanvas(canvas, entry.studentName)
     $('cutoutPreview').replaceChildren(canvas)
     review.preview = 'ready'
     describeCutout(entry)
@@ -351,6 +428,10 @@ function makeWorker() {
       void showCutoutPreview(data)
       return
     }
+    if (data.type === 'matchPreview' || data.type === 'matchPreviewError') {
+      if (matchPreview?.id === data.requestId) void showMatchPreview(matchPreview, data.pdf, 1, data.message)
+      return
+    }
     if (data.type === 'cutoutDecision') {
       const review = cutoutReview
       if (review?.id !== data.reviewId) return
@@ -389,8 +470,9 @@ function makeWorker() {
       clearCutoutReview()
       $('jobStatus').textContent = data.manifest.pages.length.toLocaleString() + ' pages passed the quality checks.'
         + (currentMatches.length ? ' Review the similar photo names below.' : '')
-      addDownload('pdf', data.pdf, 'application/pdf')
+      finishedPdf = addDownload('pdf', data.pdf, 'application/pdf')
       addDownload('manifest', JSON.stringify(data.manifest, null, 2), 'application/json')
+      updateMatchPreviewButtons()
     } else if (data.type === 'fatal') {
       $('jobStatus').textContent = data.message
       $('export').hidden = false
@@ -398,6 +480,7 @@ function makeWorker() {
   }
   active.onerror = (event) => {
     if (active !== worker) return
+    closeMatchPreview()
     clearCutoutReview()
     setBusy(false)
     $('export').hidden = false

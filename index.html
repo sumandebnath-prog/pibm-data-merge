@@ -45,6 +45,7 @@
       <h2 id="photoMatchesTitle">Similar photo names to review</h2>
       <p>These photos were matched automatically. Review is optional and the PDF can build with these matches. Confidence reflects how closely the names match.</p>
       <p id="photoMatchesCount" role="status"></p>
+      <p id="photoMatchPreviewHint" hidden>Template previews become available after the pages pass quality checks.</p>
       <ul id="photoMatchList" class="photo-match-list"></ul>
       <div id="photoMatchNavigation" class="actions" hidden>
         <button id="previousPhotoMatches" class="secondary" type="button">Previous matches</button>
@@ -84,6 +85,17 @@
       </div>
     </section>
   </main>
+  <dialog id="photoMatchDialog" class="photo-match-dialog" aria-labelledby="photoMatchDialogTitle" aria-describedby="photoMatchDialogDetails">
+    <div class="photo-match-dialog-header">
+      <div>
+        <h2 id="photoMatchDialogTitle"></h2>
+        <p id="photoMatchDialogDetails"></p>
+      </div>
+      <button id="closePhotoMatchPreview" class="secondary" type="button" autofocus>Close preview</button>
+    </div>
+    <p id="photoMatchPreviewStatus" role="status" hidden></p>
+    <div id="photoMatchCanvas" class="cutout-preview" hidden></div>
+  </dialog>
   <script type="module" src="/main.js"></script>
 </body>
 </html>
