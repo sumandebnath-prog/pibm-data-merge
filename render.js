@@ -253,8 +253,13 @@ export async function preparePlacementPdf({ rows, portraits, logos, date, workbo
     assetBytesUsed += bytes.length
     if (assetBytesUsed > documentAssetBudget) throw new Error('The prepared images exceed the 320 MiB prototype budget. Reduce source resolution or use the production chunked renderer.')
   }
+  let lastProgress = -Infinity
   for (const [index, plan] of planned.entries()) {
-    if (index % 25 === 0) progress(index, planned.length, 'Preparing portraits and drawing pages')
+    const now = performance.now()
+    if (index % 25 === 0 || now - lastProgress >= 1000) {
+      progress(index, planned.length, 'Preparing portraits and drawing pages')
+      lastProgress = now
+    }
     const { row, portrait, match, confidence, reason, logo: { asset: logo, method: logoMatch }, fits } = plan
     let photo
     try {

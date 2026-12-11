@@ -17,7 +17,15 @@ async function driveRequest(path, resource, binary = false) {
   const headers = { 'X-Goog-Api-Key': apiKey }
   if (resource?.resourceKey) headers['X-Goog-Drive-Resource-Keys'] = resource.id + '/' + resource.resourceKey
   for (let attempt = 0; attempt < 5; attempt++) {
-    const response = await fetch(new URL(path, driveApi), { headers, cache: 'no-store', credentials: 'omit' })
+    let response
+    try {
+      response = await fetch(new URL(path, driveApi), { headers, cache: 'no-store', credentials: 'omit' })
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error
+      throw new Error(binary
+        ? 'Drive listed this image, but the browser could not download it. Check download access or use a local folder.'
+        : 'The browser could not reach Google Drive. Check the connection and folder link.')
+    }
     if (response.ok) return binary ? response.blob() : response.json()
     const detail = await response.json().catch(() => ({}))
     const reason = detail.error?.details?.find((entry) => entry.reason)?.reason
