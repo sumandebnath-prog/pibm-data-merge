@@ -1,0 +1,92 @@
+# PIBM Placement PDF Studio
+
+## Run the prototype
+
+Open a terminal in this folder and run the following commands. The local workflow accepts ordinary local folders and Drive-synced folders without signing in to Google.
+
+    npm.cmd ci
+    npm.cmd run dev
+
+Open the loopback URL printed by Vite in desktop Chrome or Edge. Run `npm.cmd run build` to create the static website in `dist/`.
+
+1. Upload the workbook. Review the detected batches and the imported and skipped sheets.
+2. Enter the results cutoff label, for example `1 December 2026`. It is a publishing label and does not filter the workbook.
+3. Choose one portrait folder per batch and one shared logo folder. A source can be local or a Drive link.
+4. Select **Check and build PDF**. Resolve any issues listed by sheet and row. Download the PDF and page manifest when the job passes.
+
+## Template and workbook
+
+The [blank A4 master](output/pdf/placement-template.pdf) keeps the institutional branding, fixed labels and original page artwork. The sample student, portrait, company logo, batch line, and cutoff were removed. Reusable field measurements are in [render.js](render.js). The original PDF embeds subsets of Alfabet and Avant Garde. The prototype embeds [Source Sans 3](https://github.com/adobe-fonts/source-sans/blob/release/LICENSE.md) for variable text. Exact typography needs full source fonts with suitable embedding rights.
+
+Use `Roll No`, `Name`, `Company`, `Profile`, `Sector`, `Package`, `Course`, `Specialization`, `Native City`, and `Grad College`. `Native State` is optional. Use a `Batch` or `Cohort` column, a batch-named tab such as `2025-27`, or an explicit default. Duplicate batch and roll number pairs block export. Keep roll numbers as text if they have leading zeros. Plain numeric packages are printed with `LPA`, consistent with the reference. Enter explicit units in Excel if there is any ambiguity.
+
+Use PNG, JPEG, or WebP for image assets. Use transparent portraits. For company logos, create a reviewed PNG library from any SVG, AI, EPS or PDF masters. Name each portrait by the exact roll number and each logo by the exact company name. Optional `Photo File` and `Logo File` columns can specify an exact filename or a relative path inside its source folder. The card displays the logo from the source catalog, and the page manifest records the workbook company value.
+
+## Feasibility and costs
+
+Provider documentation checked on 11 December 2026.
+
+**Recommended architecture.** Host a static interface and do the work in a browser worker on the designer's computer. Google sends publicly viewable Drive images directly to that browser. Local files, page manifests, and PDFs stay on the workstation. The prototype needs no upload server, image API billing service, database, or cloud PDF storage.
+
+| Option | Assessment |
+| --- | --- |
+| Local browser or existing institute host | Best zero-new-fee starting point. An existing private host can serve the bundle with the institute's authentication. |
+| GitHub Pages | Serves the public static interface. The included workflow builds and deploys it. PDF rendering and downloads happen on the operator's computer. |
+| Vercel Hobby | Technically enough for the static interface. Its current terms describe eligible use as personal or non-commercial. Confirm eligibility for the institute's workflow before deploying. |
+| Cloudflare Pages Free | Static hosting candidate subject to terms and institute approval. The Free plan lists 500 builds per month and a 25 MiB per-asset ceiling. The prototype bundle fits. Verify access-gate and domain costs separately. |
+| A single serverless render request | Poor fit for 5,000 pages. Hobby lists up to 300 seconds with Fluid Compute, 2 GB memory, and finite CPU allowance. Vercel Functions' default request ceiling and ordinary response limit are 4.5 MB. Streaming removes the ordinary response body ceiling but leaves compute and job-lifetime constraints. |
+
+Sources [Vercel Hobby](https://vercel.com/docs/plans/hobby), [Vercel fair use](https://vercel.com/docs/limits/fair-use-guidelines), [Vercel Functions limits](https://vercel.com/docs/functions/limitations), [Cloudflare Pages limits](https://developers.cloudflare.com/pages/platform/limits/), and [Cloudflare Access plans](https://www.cloudflare.com/plans/zero-trust-services/).
+
+### Public Google Drive setup
+
+1. In the [Google Cloud Console](https://console.cloud.google.com/), sign in with the account you will use to administer the key. Create a project and select **No organization** if the Console allows it.
+2. In **APIs & Services → Library**, enable **Google Drive API**. In **APIs & Services → Credentials**, create a standard **API key**.
+3. Edit the key. Under **Application restrictions**, choose **Websites** and allow the origins you will actually use. For example, add `http://127.0.0.1:5173/*` for local development and `https://YOUR-GITHUB-USERNAME.github.io/*` for the hosted site. Under **API restrictions**, choose **Restrict key → Google Drive API**.
+4. Set the source folder's Drive access to **Anyone with the link → Viewer**, with downloads enabled. Check that the folder and representative images open and download in an incognito window. Use assets approved for public sharing.
+5. For local development, paste the key after `VITE_GOOGLE_DRIVE_API_KEY=` in `.env.local` and restart Vite. This file is ignored by Git.
+
+### Put the key into the hosted build
+
+For **GitHub Pages**, publish this project folder as the repository root. Add `VITE_GOOGLE_DRIVE_API_KEY` under **Settings → Secrets and variables → Actions → New repository secret**. Choose **Settings → Pages → Source → GitHub Actions**. The included **Deploy Placement PDF Studio to Pages** workflow uses the repository secret during the build and handles its Pages URL prefix. Run it after adding or rotating the key.
+
+For **Vercel**, add `VITE_GOOGLE_DRIVE_API_KEY` under **Project → Settings → Environment Variables**, select Production, and redeploy. Allow the production Vercel URL in the Google key's website restrictions.
+
+The key is configured once per build, and the team uses the app by pasting folder links. A static build includes its `VITE_` values in the browser bundle. Use a standard Drive-only browser key with website restrictions. Keep private credentials, student workbooks, source portraits, and output PDFs outside the public repository.
+
+The adapter paginates child listings, supplies shared-drive options and resource keys, skips shortcuts, and checks file versions around downloads. Standard Drive REST API usage has no billing on the Standard tier. Google's current published REST quotas include 325,000 units per user per project per minute and 1,000,000 per project per minute. A media download costs 200 units. A cold 5,000-portrait job therefore uses about 1 million units across its downloads, before logos, listing and version reads. Use controlled concurrency, caching by ID and version, and resumable jobs. The published daily 5,000-request cap for Drive MCP is separate from this REST workflow. Verify current quotas, rollout dates and project settings before the pilot.
+
+Sources [API key restrictions](https://docs.cloud.google.com/api-keys/docs/add-restrictions-api-keys), [public folder listings](https://developers.google.com/workspace/drive/api/guides/search-files#list_files_in_a_public_folder), [downloads](https://developers.google.com/workspace/drive/api/guides/manage-downloads), [resource keys](https://developers.google.com/workspace/drive/api/guides/resource-keys), [Drive quotas](https://developers.google.com/workspace/drive/api/guides/quotas), [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets), and [Vite environment variables](https://vite.dev/guide/env-and-mode).
+
+### Background removal
+
+Yes, the final workflow can run person segmentation locally with no per-image service fee. Keep approved transparent cutouts. Process opaque files with a pinned model on the workstation and send proposed PNGs to a review queue. MediaPipe SelfieSegmenter is a candidate. Evaluate the chosen model on approved portraits and confirm the specific weights' license. BRIA RMBG 2.0 uses non-commercial terms, and open-source inference code does not grant rights to every model it supports.
+
+Use a preview over the actual blue template. Flag blank masks, tiny foregrounds, disconnected regions, hair or shoulder loss, halos, and suspected multiple people. Preserve the original, cache the derived PNG by source hash and model version, and record mask approval. Segmentation changes the cutout and cannot verify identity. The prototype blocks opaque portraits until there is an approved cutout.
+
+Sources [MediaPipe Image Segmenter](https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter), [rembg model catalog](https://github.com/danielgatis/rembg/blob/main/README.md), and [BRIA model terms](https://huggingface.co/briaai/RMBG-2.0).
+
+## Quality checks and guardrails
+
+| Risk | Prototype control |
+| --- | --- |
+| Similar or reordered names | Exact roll number within the selected batch or an explicit workbook file mapping. Full-name, substring, first-and-last, and token-order guesses are excluded. Ambiguous asset matches block export. |
+| Same photo used for two students | File identity, source SHA-256, and a hash of canonical decoded portrait pixels. Lossy recompression or significant cropping requires a production similarity review stage. |
+| Wrong data | Required values from formatted workbook cells, conflicting-batch and duplicate-ID checks, and row/page provenance. A wrong value in the source workbook or a correctly labelled file containing the wrong person still requires human verification. |
+| Long text and missing glyphs | Measure by embedded font, wrap into allowed lines, and reduce to the readable minimum. Block fields that cannot fit or use unsupported glyphs. |
+| Image overflow | Trim alpha margins, preserve aspect ratio, fit inside the frame, and reject opaque or unusable portraits. |
+| Partial output | A blocking issue prevents final download. Successful jobs require page count to equal input row count, and record workbook, template, and image hashes. |
+
+## Production path to 5,000 real portraits
+
+1. Confirm the identifier and approved logo catalog. Check real samples with permission. Approve the original design, fonts, cropping, and minimum type sizes with the design team.
+2. Validate the public Drive key and approved test folders against the hosted origin. Exercise inaccessible folders, restricted downloads, quota throttling, and a file changing midway through a job. Add durable local checkpoints.
+3. Add local mask generation, a human review screen and perceptual duplicate candidates. Keep identification decisions attached to an exact row and asset ID, with approvals in the manifest.
+4. Add a memory-bounded production renderer. Checkpoint page chunks on disk and assemble a single final PDF on the team workstation. This prototype holds the PDF object graph in memory and caps prepared images at 320 MiB. Five thousand images averaging 100 KB already total roughly 500 MB before PDF overhead. Measure actual file sizes and workstation performance.
+5. Reopen the final PDF independently. Verify count, page order, text and image placement against the manifest. Render representative pages for each batch and every minimum-size text case. Exercise 100, 1,000 and 5,000 records on real-sized inputs, plus cancellation, disk-full, source changes, and restart.
+
+## Prototype verification
+
+The production build passed a Chrome test using 5,000 synthetic workbook rows, four batch folders, and 5,000 distinct small PNG portraits. The browser generated one 5,000-page PDF of approximately 7.45 MB in about 118 seconds including browser I/O and verification. Every PDF page was checked for the intended student text and matched to its original portrait hash. This is a correctness and scale test with small fixtures. It does not estimate throughput for production photo files or live Drive downloads.
+
+A four-page synthetic preview was visually inspected. Separate tests confirmed that duplicate portrait content, an opaque portrait, and an unfit text value block the finished PDF. A Chrome test with a mock public Drive API verified the Pages URL prefix, folder pagination and nesting, anonymous image downloads, PDF output, and blocked-referrer feedback. A live test with the project key and approved Drive folders is still needed. Automatic background removal, real-photo similarity review, and disk-backed restart are production work.

@@ -1,0 +1,80 @@
+const folderMime = 'application/vnd.google-apps.folder'
+const driveApi = 'https://www.googleapis.com/drive/v3/'
+const allowedId = /^[A-Za-z0-9_-]+$/
+const apiKey = import.meta.env.VITE_GOOGLE_DRIVE_API_KEY?.trim()
+
+export function folderLink(input) {
+  const url = new URL(input.trim())
+  const id = url.pathname.match(/\/folders\/([A-Za-z0-9_-]+)\/?$/)?.[1]
+    ?? (url.pathname === '/open' ? url.searchParams.get('id') : '')
+  const resourceKey = url.searchParams.get('resourcekey') || ''
+  if (url.protocol !== 'https:' || url.hostname !== 'drive.google.com' || !allowedId.test(id || '')
+    || (resourceKey && !allowedId.test(resourceKey))) throw new Error('Paste a Google Drive folder link.')
+  return { id, resourceKey }
+}
+
+async function driveRequest(path, resource, binary = false) {
+  const headers = { 'X-Goog-Api-Key': apiKey }
+  if (resource?.resourceKey) headers['X-Goog-Drive-Resource-Keys'] = resource.id + '/' + resource.resourceKey
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const response = await fetch(new URL(path, driveApi), { headers, cache: 'no-store', credentials: 'omit' })
+    if (response.ok) return binary ? response.blob() : response.json()
+    const detail = await response.json().catch(() => ({}))
+    const reason = detail.error?.details?.find((entry) => entry.reason)?.reason
+      ?? detail.error?.errors?.[0]?.reason
+    if (reason === 'API_KEY_HTTP_REFERRER_BLOCKED') {
+      throw new Error('The Drive API key does not allow this website. Add this site to the key’s website restrictions in Google Cloud.')
+    }
+    if (['API_KEY_INVALID', 'API_KEY_SERVICE_BLOCKED', 'SERVICE_DISABLED', 'accessNotConfigured'].includes(reason)) {
+      throw new Error('Check the configured API key and enable Google Drive API in its Google Cloud project.')
+    }
+    const temporary = response.status === 429 || response.status >= 500 || ['userRateLimitExceeded', 'rateLimitExceeded'].includes(reason)
+    if (!temporary || attempt === 4) throw new Error('Drive returned ' + response.status + (reason ? ' (' + reason + ')' : '') + '. Check that the folder and files open and download in an incognito window.')
+    const retry = Number(response.headers.get('Retry-After')) || 0
+    await new Promise((resolve) => setTimeout(resolve, Math.max(retry * 1000, 600 * 2 ** attempt + Math.random() * 300)))
+  }
+}
+
+export async function listDriveFolder(input) {
+  if (!apiKey) throw new Error('Public Drive is not configured for this build. Set VITE_GOOGLE_DRIVE_API_KEY or use a local folder.')
+  const root = folderLink(input)
+  const params = new URLSearchParams({ fields: 'mimeType,capabilities(canListChildren)', supportsAllDrives: 'true' })
+  const folder = await driveRequest('files/' + root.id + '?' + params, root)
+  if (folder.mimeType !== folderMime || folder.capabilities?.canListChildren === false) {
+    throw new Error('The link must point to a Google Drive folder anyone with the link can view.')
+  }
+  const seenFolders = new Set()
+  const queue = [{ ...root, path: '' }]
+  const files = []
+  for (const parent of queue) {
+    if (seenFolders.has(parent.id)) continue
+    seenFolders.add(parent.id)
+    let pageToken
+    do {
+      const options = new URLSearchParams({
+        q: "'" + parent.id + "' in parents and trashed = false",
+        pageSize: '100', fields: 'nextPageToken,incompleteSearch,files(id,name,mimeType,resourceKey,version,size,capabilities(canDownload))',
+        supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
+      })
+      if (pageToken) options.set('pageToken', pageToken)
+      const page = await driveRequest('files?' + options, parent)
+      if (page.incompleteSearch) throw new Error('Drive returned an incomplete folder listing.')
+      for (const item of page.files || []) {
+        const entry = { ...item, path: parent.path + item.name, source: 'drive' }
+        if (item.mimeType === folderMime) queue.push({ ...entry, path: entry.path + '/' })
+        else if (item.mimeType !== 'application/vnd.google-apps.shortcut') files.push(entry)
+      }
+      pageToken = page.nextPageToken
+    } while (pageToken)
+  }
+  return files
+}
+
+export async function readDriveFile(entry) {
+  if (entry.capabilities?.canDownload === false) throw new Error('Google Drive disabled downloads for this asset.')
+  const endpoint = 'files/' + entry.id
+  const blob = await driveRequest(endpoint + '?alt=media&supportsAllDrives=true', entry, true)
+  const current = await driveRequest(endpoint + '?fields=version&supportsAllDrives=true', entry)
+  if (entry.version !== current.version) throw new Error('This Drive file changed after indexing. Re-run with a stable folder.')
+  return blob
+}

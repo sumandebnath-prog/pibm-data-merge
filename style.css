@@ -1,0 +1,32 @@
+:root{font:15px/1.5 system-ui,sans-serif;color:#142844;background:#edf3fa;accent-color:#0b4e84}
+*{box-sizing:border-box}
+body{margin:0}
+[hidden]{display:none!important}
+.wrap{width:min(1120px,100% - 40px);margin-inline:auto}
+header{background:#112d50;color:#fff;padding:22px 0}
+.masthead,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.masthead{justify-content:space-between}
+.brand{color:#ffcf5c;font-size:.77rem;font-weight:800;letter-spacing:.12em}
+h1{margin:1px 0 0;font-size:clamp(1.55rem,3vw,2.1rem)}
+h2{margin:0 0 9px;font-size:1.17rem}
+p{margin:8px 0;color:#42556d}
+header a{color:#fff}
+main{display:grid;gap:16px;padding-block:23px 40px}
+.card{padding:19px 21px;border:1px solid #d3dfea;border-radius:12px;background:white}
+.row,.source-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr))}
+label{display:grid;gap:5px;min-width:0;font-weight:600}
+label span{font-size:.8rem;color:#51667e;font-weight:400}
+label:has(span){display:block}
+label:has(span) input{display:block;margin-top:5px}
+input{width:100%;min-width:0;border:1px solid #a9bbcd;border-radius:7px;padding:8px;font:inherit;background:#f7faff;color:#142844}
+.source{min-width:0;border:1px solid #cfdce8;border-radius:9px;padding:11px 13px 13px;display:grid;gap:10px;background:#f6faff}
+.source legend{font-weight:700;padding:0 5px;overflow-wrap:anywhere}
+#portraitSources,#logoSource{margin-top:12px}
+button,.button{font:inherit;background:#0b4e84;border:1px solid #0b4e84;color:white;border-radius:7px;padding:8px 13px;font-weight:650;cursor:pointer;text-decoration:none}
+.secondary{background:white;color:#0b4e84}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #bd6900;outline-offset:2px}
+progress{width:100%;margin-top:12px}
+#issueList{color:#822f21;overflow-wrap:anywhere;padding-left:22px}
+#workbookStatus,#jobStatus{overflow-wrap:anywhere}
+@media(max-width:530px){.wrap{width:calc(100% - 24px)}.card{padding:14px}.masthead{align-items:flex-start}}
