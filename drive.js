@@ -18,10 +18,17 @@ async function driveRequest(path, resource, binary = false) {
   const url = new URL(path, binary ? driveMediaApi : driveApi)
   const headers = { 'X-Goog-Api-Key': apiKey }
   if (resource?.resourceKey) headers['X-Goog-Drive-Resource-Keys'] = resource.id + '/' + resource.resourceKey
+  const request = () => fetch(url, { headers, cache: 'no-store', credentials: 'omit' })
   for (let attempt = 0; attempt < 5; attempt++) {
     let response
     try {
-      response = await fetch(url, { headers, cache: 'no-store', credentials: 'omit' })
+      response = await request().catch((error) => {
+        // A failed browser preflight looks like a network error. Public media without a resource key can retry without custom headers.
+        if (!(error instanceof TypeError) || !binary || resource?.resourceKey || url.searchParams.has('key')) throw error
+        delete headers['X-Goog-Api-Key']
+        url.searchParams.set('key', apiKey)
+        return request()
+      })
     } catch (error) {
       if (!(error instanceof TypeError)) throw error
       throw new Error(binary

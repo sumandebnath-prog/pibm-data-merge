@@ -6,7 +6,7 @@ Updated 12 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_B
 
 | Area | State |
 | --- | --- |
-| Release | The published Studio functional baseline is `c241072` on `main`. The Drive media fix passed local and Pages-origin browser testing with the new build assets served from the checkout. Publishing and a live release smoke test are pending. [Baseline deployment run](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/48858636275) |
+| Release | GitHub Pages deployed the dedicated media route in `14f8652`. The live Chrome smoke test then exposed a 503 on the preliminary CORS request. The follow-up adds a retry on browser network failure for public media with no resource key. [Initial media deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/48940734183) |
 | Published app | GitHub Pages serves the browser-only studio. Node 24 builds it through the repository workflow. The configured Actions secret is `VITE_GOOGLE_DRIVE_API_KEY`. [Open Studio](https://sumandebnath-prog.github.io/pibm-data-merge/) |
 | Matching | The supplied demo contains 354 rows. All 330 prior portrait assignments were preserved and 18 formerly blocked rows became automatic matches, including 11 reordered complete names. The latest live read-only check showed 65 soft flags in total and 6 hard portrait flags, each with a specific suggested file. The test demo's 44 companies match a logo, including JFIF assets and known brand variations. |
 | Review | Soft portrait matches and company logo aliases can be inspected in the browser. Green means auto-selected, red means manual action, and neutral covers choices awaiting a rebuild and exclusions. The manifest lists the students deliberately omitted from a build. |
@@ -38,7 +38,7 @@ Newest entries go first. Add the date and requested outcome, the applicable revi
 
 ### 12 December 2026 · Fix Drive photo download 403 responses
 
-The old `/drive/v3/` route returned an automated-query HTML 403 with no CORS header for some portrait media requests, even though folder metadata loaded. Switched `drive.js` to the dedicated `/download/drive/v3/` route for media and kept the same key, resource keys, download capability checks, and version verification. The original workbook, portrait folder, and logo folder were read-only throughout. Five focused `node --test` cases passed, as did the Vite build with the Pages base path. A signed-out Chrome comparison used the same three real rows and live Google requests in each build. Only the three selected rows were included in the test PDF. The real full export was outside this media repair verification.
+The old `/drive/v3/` route returned an automated-query HTML 403 with no CORS header for some portrait media requests, even though folder metadata loaded. Switched `drive.js` to the dedicated `/download/drive/v3/` route for media. After deploying `14f8652`, Chrome's trace showed status 503 for the media `OPTIONS` preflight while replaying the same `GET` returned 200. The follow-up retries public media without custom headers after this kind of network failure. Resource keys, download capability checks, and version verification still apply. The original workbook, portrait folder, and logo folder were read-only throughout. Seven focused `node --test` cases passed, as did the Vite build with the Pages base path. The real full export was outside this media repair verification.
 
 ### 12 December 2026 · Project documentation and agent handoff
 
