@@ -1,5 +1,6 @@
 const folderMime = 'application/vnd.google-apps.folder'
 const driveApi = 'https://www.googleapis.com/drive/v3/'
+const driveMediaApi = 'https://www.googleapis.com/download/drive/v3/'
 const allowedId = /^[A-Za-z0-9_-]+$/
 const apiKey = import.meta.env.VITE_GOOGLE_DRIVE_API_KEY?.trim()
 
@@ -14,12 +15,13 @@ export function folderLink(input) {
 }
 
 async function driveRequest(path, resource, binary = false) {
+  const url = new URL(path, binary ? driveMediaApi : driveApi)
   const headers = { 'X-Goog-Api-Key': apiKey }
   if (resource?.resourceKey) headers['X-Goog-Drive-Resource-Keys'] = resource.id + '/' + resource.resourceKey
   for (let attempt = 0; attempt < 5; attempt++) {
     let response
     try {
-      response = await fetch(new URL(path, driveApi), { headers, cache: 'no-store', credentials: 'omit' })
+      response = await fetch(url, { headers, cache: 'no-store', credentials: 'omit' })
     } catch (error) {
       if (!(error instanceof TypeError)) throw error
       throw new Error(binary
