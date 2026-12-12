@@ -30,23 +30,15 @@ async function driveRequest(path, resource, binary = false) {
     let response
     try {
       response = await fetch(url, { headers, cache: 'no-store', credentials: 'omit' })
+      // A connection can fail while reading the body even after the headers arrive.
+      if (response.ok) return binary ? await response.arrayBuffer() : response.json()
     } catch (error) {
       if (!(error instanceof TypeError)) throw error
       if (attempt === 4) throw new Error(binary
         ? 'Drive listed this image, but the browser could not download it. Check download access or use a local folder.'
         : 'The browser could not reach Google Drive. Check the connection and folder link.')
       if (!resource?.resourceKey) useQueryKey()
-    }
-    if (response?.ok) {
-      if (binary) {
-        // A reset can happen after the headers arrive while the browser is reading the body.
-        try { return await response.blob() } catch (error) {
-          if (!(error instanceof TypeError) || attempt === 4) throw error
-          response = undefined
-        }
-      } else {
-        return response.json()
-      }
+      response = undefined
     }
     const detail = await response?.json().catch(() => ({})) ?? {}
     const reason = detail.error?.details?.find((entry) => entry.reason)?.reason
@@ -102,9 +94,9 @@ export async function listDriveFolder(input) {
 export async function readDriveFile(entry, byteLimit) {
   if (entry.capabilities?.canDownload === false) throw new Error('Google Drive disabled downloads for this asset.')
   const endpoint = 'files/' + entry.id
-  const blob = await driveRequest(endpoint + '?alt=media&supportsAllDrives=true', entry, true)
-  if (blob.size > byteLimit) throw new Error('Image exceeds 30 MiB.')
-  const sourceHash = await sha256(await blob.arrayBuffer())
+  const bytes = await driveRequest(endpoint + '?alt=media&supportsAllDrives=true', entry, true)
+  if (bytes.byteLength > byteLimit) throw new Error('Image exceeds 30 MiB.')
+  const sourceHash = await sha256(bytes)
   const expected = entry.sha256Checksum?.toLowerCase()
   // A matching listed checksum proves the downloaded bytes match the indexed image.
   // Older entries without a checksum keep the version check.
@@ -112,5 +104,5 @@ export async function readDriveFile(entry, byteLimit) {
     ? sourceHash === expected
     : entry.version === (await driveRequest(endpoint + '?fields=version&supportsAllDrives=true', entry)).version
   if (!unchanged) throw new Error('This Drive file changed after indexing. Re-run with a stable folder.')
-  return { blob, sourceHash }
+  return { bytes, sourceHash }
 }

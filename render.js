@@ -92,16 +92,39 @@ async function embedPortrait(document, { bytes, alpha, width, height }, reserve)
   return image
 }
 
+async function decodeImage(file, bytes) {
+  if (file) return createImageBitmap(file)
+  // The Drive response is already in memory. Decode common formats directly so
+  // long jobs do not spool each original through Chrome's network Blob store.
+  const header = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 12))
+  let type
+  if (header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47) type = 'image/png'
+  else if (header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff) type = 'image/jpeg'
+  else if (String.fromCharCode(...header.slice(0, 4)) === 'RIFF' && String.fromCharCode(...header.slice(8, 12)) === 'WEBP') type = 'image/webp'
+  if (type && typeof ImageDecoder === 'function' && await ImageDecoder.isTypeSupported(type)) {
+    const decoder = new ImageDecoder({ data: bytes, type, preferAnimation: false })
+    try {
+      const { image } = await decoder.decode()
+      return image
+    } finally {
+      decoder.close()
+    }
+  }
+  return createImageBitmap(new Blob([bytes]))
+}
+
 async function prepareImage(asset, portrait) {
   if (Number(asset.size ?? asset.file?.size) > inputLimit) throw new Error('Image exceeds 30 MiB. Supply a smaller source image.')
-  const { blob, sourceHash } = asset.file
-    ? { blob: asset.file, sourceHash: await sha256(await asset.file.arrayBuffer()) }
+  const { bytes, sourceHash } = asset.file
+    ? { sourceHash: await sha256(await asset.file.arrayBuffer()) }
     : await readDriveFile(asset, inputLimit)
-  const bitmap = await createImageBitmap(blob)
+  const bitmap = await decodeImage(asset.file, bytes)
   try {
-    if (bitmap.width * bitmap.height > 60_000_000) throw new Error('Image exceeds 60 megapixels.')
-    const scale = Math.min(1, (portrait ? 1100 : 640) / Math.max(bitmap.width, bitmap.height))
-    const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)))
+    const width = bitmap.displayWidth ?? bitmap.width
+    const height = bitmap.displayHeight ?? bitmap.height
+    if (width * height > 60_000_000) throw new Error('Image exceeds 60 megapixels.')
+    const scale = Math.min(1, (portrait ? 1100 : 640) / Math.max(width, height))
+    const canvas = new OffscreenCanvas(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)))
     const context = canvas.getContext('2d', { willReadFrequently: portrait })
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
     if (portrait) {
