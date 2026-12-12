@@ -14,14 +14,16 @@ Updated 12 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_B
 | Matching | The supplied demo contains 354 rows. All 330 prior portrait assignments were preserved and 18 formerly blocked rows became automatic matches, including 11 reordered complete names. The initial live check showed 65 optional name flags and six rows requiring a choice. The demo matched all 44 company logos, including JFIF assets and known brand variations. |
 | Review | Soft portrait matches and company logo aliases can be inspected in the browser. Green means auto-selected, red means manual action, and neutral covers choices awaiting a rebuild and exclusions. The manifest lists the students deliberately omitted from a build. |
 | Real demo export | Verified 353 PDF pages and 353 manifest entries from the 354-row workbook. The owner approved five portrait selections and one exclusion for a duplicate assignment. All 353 media requests returned HTTP 200. The PDF was 88.2 MiB. The workbook and both source folders were kept read-only. |
+| Reference comparison | The full-batch audit flagged 270 paired pages for page-specific differences. Two corrected portraits differ from the corresponding original images, and one corrected college field contains a placeholder in place of the original value. The detailed page list and image evidence are in the private workspace. |
 | Legacy HTML | The parent workspace has the separate Adobe InDesign path-export tool. The inspected file initializes saved settings and includes a built-in roster loaded by an explicit button. The HTML contains student data and belongs in the local workspace. The documentation task inspected its code and export options. A fresh legacy browser or 12,000-row legacy export verification remains pending. |
 
 The Windows workspace has a local-only fixture note in its parent directory. Agents using another checkout can use synthetic data or request approved representative inputs from the owner. Treat all supplied demo sources as read-only. Keep actual student names, Drive folder links, file inventories, and generated PDFs outside this public repository.
 
 ## Next verification or work
 
-1. **Remaining demo portrait.** The omitted row needs a distinct source portrait before it can be included. The corrected 353-page export is complete.
-2. **Representative capacity test.** The 353-page demo establishes one real-size run. Record peak memory for larger batches on the designer workstation. The existing 5,000-row benchmark used small synthetic inputs.
+1. **Manual audit findings.** Check the two differing portraits against the authoritative student records and confirm the placeholder college field. The private report identifies the exact Excel and PDF rows. The omitted row still needs a distinct source portrait.
+2. **Reference layout exceptions.** Use the private comparison report when exact line breaks, baselines, or logo sizing are required. The reference PDF includes manual overrides that differ from the current dynamic fitter.
+3. **Representative capacity test.** The 353-page demo establishes one real-size run. Record peak memory for larger batches on the designer workstation. The existing 5,000-row benchmark used small synthetic inputs.
 
 ## Verification and limits
 
@@ -39,6 +41,12 @@ The Windows workspace has a local-only fixture note in its parent directory. Age
 ## Task log
 
 Newest entries go first. Add the date and requested outcome, the applicable revision or files, the evidence, and any follow-up. Keep earlier context in Git history and the milestones below.
+
+### 12 December 2026 · Compare the live portrait release with the full reference
+
+Compared all 353 corrected pages with their original counterparts, using the 354-page reference, the approved worksheet row mapping, PDF text and object geometry, and full-page raster screening. At the recorded thresholds, 17 pages had local font-size differences, 118 wrapped identical wording differently, 180 had a vertical baseline shift, 62 had wording, case, or punctuation differences, and 17 had a visible logo size or position change. The package figures retain 50 pt throughout. Reviewed all 44 logo comparisons and the strongest portrait outliers visually. Two pages show a different portrait and one college field contains a placeholder. The report flags those pages separately for manual review.
+
+Confirmed GitHub Pages run `48973150373` completed successfully for `7cbea58`. The live index and worker returned HTTP 200, and the worker name matched the corrected browser export. The audit changed only this handoff. Student files and the detailed report are private workspace artifacts. [Verified deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/48973150373)
 
 ### 12 December 2026 · Restore the original portrait scale
 
