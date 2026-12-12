@@ -5,7 +5,7 @@ GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
 export async function renderPlacementPreview(source, pageNumber = 1, signal) {
   signal?.throwIfAborted()
-  const range = source instanceof Blob ? new BlobPdfRanges(source) : undefined
+  const range = source instanceof Blob ? new BlobPdfRanges(source) : source instanceof PDFDataRangeTransport ? source : undefined
   const options = range ? { range, disableStream: true, disableAutoFetch: true } : { data: source }
   const task = getDocument({ ...options, isEvalSupported: false })
   let render
@@ -41,6 +41,20 @@ export async function renderPlacementPreview(source, pageNumber = 1, signal) {
     signal?.removeEventListener('abort', cancel)
     await destroy()
   }
+}
+
+export function renderRangedPlacementPreview(length, reader, pageNumber, signal) {
+  const range = new PDFDataRangeTransport(length, null, true)
+  let active = true
+  range.requestDataRange = (begin, end) => {
+    reader(begin, end).then((bytes) => {
+      if (active) range.onDataRange(begin, bytes)
+    }, (error) => {
+      if (active) range.onReadError(error)
+    })
+  }
+  range.abort = () => { active = false }
+  return renderPlacementPreview(range, pageNumber, signal)
 }
 
 class BlobPdfRanges extends PDFDataRangeTransport {

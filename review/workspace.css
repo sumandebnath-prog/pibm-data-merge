@@ -1,0 +1,30 @@
+.proof-workspace {
+  width: min(1420px, 100% - 40px);
+}
+.proof-card { min-width: 0; }
+.proof-card form { display: grid; gap: 12px; margin-block: 10px; }
+.proof-card form > button { justify-self: start; }
+.proof-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.proof-page { position: relative; width: fit-content; max-width: 100%; margin-inline: auto; background: white; }
+.proof-base-page canvas { display: block; max-width: 100%; height: auto; }
+.proof-mark-layer { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.proof-page-nav input { width: 72px; }
+.proof-grid-frame { overflow: auto; max-height: 66vh; }
+.proof-grid-frame table { width: 100%; border-collapse: collapse; }
+.proof-grid-frame th, .proof-grid-frame td { padding: 5px 8px; border: 1px solid #d3dfea; white-space: nowrap; text-align: left; }
+.proof-grid-frame th { background: #edf3fa; }
+.proof-grid-controls { margin-block: 8px; gap: 5px; }
+.proof-grid-controls button { padding: 4px 8px; }
+.proof-card textarea {
+  width: 100%; min-width: 0; resize: vertical; border: 1px solid #a9bbcd; border-radius: 7px;
+  padding: 8px; font: inherit; background: #f7faff; color: #142844;
+}
+.proof-timeline { display: grid; gap: 10px; padding-left: 24px; }
+.proof-timeline > li { overflow-wrap: anywhere; padding-inline-start: 6px; }
+.proof-timeline > li p { white-space: pre-wrap; }
+.proof-invites, .proof-receipt { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.proof-invites { flex-direction: column; }
+@media (max-width: 820px) {
+  .proof-columns { grid-template-columns: minmax(0, 1fr); }
+  .proof-workspace { width: min(100% - 24px, 680px); }
+}

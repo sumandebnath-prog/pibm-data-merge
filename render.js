@@ -1,5 +1,6 @@
 import {
-  PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, clip, decodePDFRawStream, endPath,
+  PDFArray, PDFDict, PDFDocument, PDFImage, PDFName, PDFNumber, PDFObjectCopier, PDFRawStream, PDFRef,
+  clip, decodePDFRawStream, degrees, drawImage, endPath,
   popGraphicsState, pushGraphicsState, rectangle,
 } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
@@ -17,20 +18,55 @@ const logoFrame = { x: 56.693, y: 512.598, width: 234.331, height: 102.52 }
 const inputLimit = 30 * 1024 ** 2
 const documentAssetBudget = 320 * 1024 ** 2
 
-function drawPortrait(page, image) {
-  const { x, y, width, height } = portraitFrame
-  const imageWidth = image.width * height / image.height
+function drawPlacementImage(page, image, frame) {
+  if (image instanceof PDFImage) {
+    page.drawImage(image, frame)
+    return
+  }
+  // The copied XObject already owns its color stream and soft mask in this document.
+  const name = page.node.newXObject('Image', image.ref)
+  const zero = degrees(0)
+  page.pushOperators(...drawImage(name, { ...frame, rotate: zero, xSkew: zero, ySkew: zero }))
+}
+
+function drawAdjustedImage(page, image, frame, adjustment) {
+  const { x, y, width, height } = frame
+  const ratio = adjustment.fit === 'fill' ? Math.max : Math.min
+  const scale = ratio(width / image.width, height / image.height) * adjustment.zoom
+  const imageWidth = image.width * scale
+  const imageHeight = image.height * scale
+  const offsetX = adjustment.x * Math.abs(imageWidth - width) / 2
+  const offsetY = adjustment.y * Math.abs(imageHeight - height) / 2
   page.pushOperators(pushGraphicsState(), rectangle(x, y, width, height), clip(), endPath())
-  page.drawImage(image, { x: x + (width - imageWidth) / 2, y, width: imageWidth, height })
+  drawPlacementImage(page, image, {
+    x: x + (width - imageWidth) / 2 + offsetX, y: y + (height - imageHeight) / 2 + offsetY,
+    width: imageWidth, height: imageHeight,
+  })
   page.pushOperators(popGraphicsState())
 }
 
-function drawLogo(page, image) {
+function drawPortrait(page, image, adjustment) {
+  if (adjustment) {
+    drawAdjustedImage(page, image, portraitFrame, adjustment)
+    return
+  }
+  const { x, y, width, height } = portraitFrame
+  const imageWidth = image.width * height / image.height
+  page.pushOperators(pushGraphicsState(), rectangle(x, y, width, height), clip(), endPath())
+  drawPlacementImage(page, image, { x: x + (width - imageWidth) / 2, y, width: imageWidth, height })
+  page.pushOperators(popGraphicsState())
+}
+
+function drawLogo(page, image, adjustment) {
+  if (adjustment) {
+    drawAdjustedImage(page, image, logoFrame, adjustment)
+    return
+  }
   const { x, y, width: frameWidth, height: frameHeight } = logoFrame
   const scale = Math.min(frameWidth / image.width, frameHeight / image.height)
   const width = image.width * scale
   const height = image.height * scale
-  page.drawImage(image, { x: x + (frameWidth - width) / 2, y: y + (frameHeight - height) / 2, width, height })
+  drawPlacementImage(page, image, { x: x + (frameWidth - width) / 2, y: y + (frameHeight - height) / 2, width, height })
 }
 
 function portraitBounds(context, width, height) {
@@ -198,11 +234,11 @@ function planPage(row, date, { faces }) {
   return { fits, issues }
 }
 
-async function drawPlacementPage({ document, background, fonts, faces }, fits, portraitImage, logoImage) {
+async function drawPlacementPage({ document, background, fonts, faces }, fits, portraitImage, logoImage, layout = {}) {
   const page = document.addPage([W, H])
   page.drawPage(background, { x: 0, y: 0, width: W, height: H })
-  drawPortrait(page, portraitImage)
-  if (logoImage) drawLogo(page, logoImage)
+  drawPortrait(page, portraitImage, layout.portrait)
+  if (logoImage) drawLogo(page, logoImage, layout.logo)
   await drawPlacementText(page, fits, fonts, faces)
 }
 
@@ -288,6 +324,7 @@ export async function preparePlacementPdf({ rows, portraits, logos, date, workbo
       company: row.company, portrait: portrait.path, portraitHash: photo.sourceHash, logo: logo.path, logoHash: logoResult.hash, logoMatch,
       portraitMatch: match, portraitMatchConfidence: confidence, portraitMatchReason: reason,
       portraitBackground: photo.backgroundRemoved ? 'removed' : 'original transparency',
+      portraitPixelHash: photo.pixelHash,
       cutoutSha256: photo.cutoutSha256,
       renderedFields: Object.fromEntries(fits.map(([name, fitted]) => [name, fitted.lines.join(' ')])),
       renderedTypography: Object.fromEntries(fits.map(([name, { font, size, lines, horizontalScale }]) =>
@@ -314,5 +351,190 @@ export async function previewPlacementPage(document, number) {
 export async function savePlacementPdf({ document, manifest }, progress) {
   progress(manifest.pages.length, manifest.pages.length, 'Saving the PDF')
   const pdf = await document.save()
-  return { pdf, manifest }
+  return { pdf, manifest: { ...manifest, pdfSha256: await sha256(pdf) } }
+}
+
+export async function prepareProofImage(file, kind) {
+  if (kind !== 'portrait' && kind !== 'logo') throw new Error('Choose a portrait or logo replacement.')
+  const image = await prepareImage({ file }, kind === 'portrait')
+  const { bytes, alpha, width, height, sourceHash, pixelHash, backgroundRemoved, cutoutSha256 } = image
+  const metadata = new TextEncoder().encode(JSON.stringify({
+    kind, width, height, sourceHash, pixelHash, backgroundRemoved, cutoutSha256, colorLength: bytes.length,
+  }))
+  const length = new Uint8Array(4)
+  new DataView(length.buffer).setUint32(0, metadata.length)
+  const mask = alpha ? await new Response(new Blob([alpha]).stream().pipeThrough(new CompressionStream('deflate'))).blob() : null
+  const blob = new Blob(mask ? [length, metadata, bytes, mask] : [length, metadata, bytes])
+  if (blob.size > 4 * 1024 ** 2) throw new Error('The prepared image exceeds the pilot image limit.')
+  return { blob, kind, cutout: cutoutSha256 || null }
+}
+
+async function unpackProofImage(blob, asset, kind) {
+  if (!blob || blob.size !== asset.size || blob.size < 5 || blob.size > 4 * 1024 ** 2) {
+    throw new Error('The prepared replacement image is missing or has the wrong size.')
+  }
+  const bytes = await blob.arrayBuffer()
+  if (await sha256(bytes) !== asset.digest) throw new Error('The prepared image checksum changed.')
+  const length = new DataView(bytes).getUint32(0)
+  if (length < 2 || length > 1024 || length + 4 >= bytes.byteLength) throw new Error('Invalid prepared image header.')
+  const meta = JSON.parse(new TextDecoder().decode(bytes.slice(4, 4 + length)))
+  const maskAt = 4 + length + meta.colorLength
+  if (meta.kind !== kind || !/^[a-f0-9]{64}$/.test(meta.sourceHash ?? '')
+    || !Number.isInteger(meta.colorLength) || meta.colorLength < 1 || maskAt > bytes.byteLength
+    || (meta.cutoutSha256 || null) !== (asset.cutout || null)
+    || Boolean(meta.backgroundRemoved) !== Boolean(meta.cutoutSha256)) {
+    throw new Error('The replacement image does not match its approved asset.')
+  }
+  // pdf-lib's JPEG decoder reads the entire backing buffer, so pass just the color stream.
+  const color = new Uint8Array(bytes.slice(length + 4, maskAt))
+  if (kind === 'logo') {
+    if (maskAt !== bytes.byteLength) throw new Error('Invalid prepared logo data.')
+    return { ...meta, bytes: color }
+  }
+  if (![meta.width, meta.height].every((side) => Number.isInteger(side) && side >= 1 && side <= 1100)
+    || !/^[a-f0-9]{64}$/.test(meta.pixelHash ?? '') || maskAt === bytes.byteLength) {
+    throw new Error('Invalid prepared portrait dimensions or mask.')
+  }
+  const reader = blob.slice(maskAt).stream().pipeThrough(new DecompressionStream('deflate')).getReader()
+  const alpha = new Uint8Array(meta.width * meta.height)
+  let offset = 0
+  try {
+    let chunk = await reader.read()
+    while (!chunk.done) {
+      if (offset + chunk.value.length > alpha.length) throw new Error('The portrait mask exceeds its declared dimensions.')
+      alpha.set(chunk.value, offset)
+      offset += chunk.value.length
+      chunk = await reader.read()
+    }
+  } finally { await reader.cancel().catch(() => {}); reader.releaseLock() }
+  if (offset !== alpha.length) throw new Error('The portrait mask is incomplete.')
+  return { ...meta, bytes: color, alpha }
+}
+
+function reusePageImages(source, page, copier) {
+  const resources = page.node.Resources()?.lookupMaybe(PDFName.of('XObject'), PDFDict)
+  const images = resources?.entries().filter(([, ref]) => {
+    const stream = source.context.lookup(ref)
+    return ref instanceof PDFRef && stream instanceof PDFRawStream
+      && stream.dict.get(PDFName.of('Subtype')) === PDFName.of('Image')
+  }) ?? []
+  const [portrait, logo] = images.map(([, ref]) => ref)
+  const imageDict = (ref) => source.context.lookup(ref, PDFRawStream).dict
+  if (images.length !== 2 || !imageDict(portrait).has(PDFName.of('SMask'))
+    || imageDict(portrait).get(PDFName.of('Filter')) !== PDFName.of('DCTDecode')
+    || imageDict(logo).get(PDFName.of('Filter')) !== PDFName.of('FlateDecode')) {
+    throw new Error('Studio could not verify the original portrait and logo objects for this page.')
+  }
+  return [portrait, logo].map((ref) => {
+    const dict = imageDict(ref)
+    return {
+      ref: copier.copy(ref),
+      width: dict.lookup(PDFName.of('Width'), PDFNumber).asNumber(),
+      height: dict.lookup(PDFName.of('Height'), PDFNumber).asNumber(),
+    }
+  })
+}
+
+const proofTextFields = new Set(['name', 'role', 'sector', 'package', 'course', 'specialization', 'city', 'state', 'college'])
+
+export async function redrawProofPages(pdf, manifest, rows, edits, assets = {}) {
+  const source = await PDFDocument.load(pdf)
+  if (source.getPageCount() !== manifest.pages.length) throw new Error('The original PDF and page manifest disagree.')
+  const design = await loadPlacementDesign()
+  if (await sha256(design.templateBytes) !== manifest.templateSha256) {
+    throw new Error('Install the Studio template used to build this proof before editing.')
+  }
+  for (const { source: face, bytes } of Object.values(design.faces)) {
+    if (manifest.fontSha256?.[face.postscriptName] !== await sha256(bytes)) {
+      throw new Error('A bundled Studio font has changed since this proof was built.')
+    }
+  }
+
+  const corrections = new Map()
+  for (const { page, target, value } of edits) {
+    if (!Number.isInteger(page) || !manifest.pages[page - 1]) throw new Error('An edited page is outside this proof.')
+    if (!corrections.has(page - 1)) corrections.set(page - 1, { fields: {}, layout: {}, replacements: {} })
+    const change = corrections.get(page - 1)
+    if (proofTextFields.has(target)) {
+      if (typeof value !== 'string' || !value.trim()) throw new Error('Enter a valid placement text value.')
+      change.fields[target] = value
+    } else if (target === 'portraitLayout' || target === 'logoLayout') {
+      if (!['fit', 'fill'].includes(value?.fit) || ![value.zoom, value.x, value.y].every(Number.isFinite)
+        || value.zoom < .5 || value.zoom > 2 || Math.max(Math.abs(value.x), Math.abs(value.y)) > 1) {
+        throw new Error('The image adjustment is outside its allowed frame.')
+      }
+      change.layout[target === 'portraitLayout' ? 'portrait' : 'logo'] = value
+    } else if (target === 'portrait' || target === 'logo') {
+      change.replacements[target] = await unpackProofImage(assets[value.id], value, target)
+    } else {
+      throw new Error('A proposed placement change is unsupported.')
+    }
+  }
+  const identities = new Map()
+  for (const [index, entry] of manifest.pages.entries()) {
+    const portrait = corrections.get(index)?.replacements.portrait
+    for (const identity of [portrait?.sourceHash ?? entry.portraitHash, portrait?.pixelHash ?? entry.portraitPixelHash]) {
+      if (!identity) continue
+      const previous = identities.get(identity)
+      if (previous != null && previous !== index &&
+        (portrait || corrections.get(previous)?.replacements.portrait)) {
+        throw new Error('The replacement portrait duplicates the image on page ' + (previous + 1) + ' or ' + (index + 1) + '.')
+      }
+      identities.set(identity, index)
+    }
+  }
+  const originalRows = new Map(rows.map((row) => [JSON.stringify([row.sheet, row.row]), row]))
+  const copiedImages = PDFObjectCopier.for(source.context, design.document.context)
+  const replacementIndices = new Map()
+  for (const [index, { fields, layout, replacements }] of corrections) {
+    const entry = manifest.pages[index]
+    const origin = originalRows.get(JSON.stringify([entry.sheet, entry.row]))
+    if (!origin || origin.name !== (entry.sourceStudentName ?? entry.studentName) || origin.company !== entry.company) {
+      throw new Error('The original workbook row does not match page ' + entry.page + '.')
+    }
+    const cutoff = entry.renderedFields?.date?.match(/^Results Till (.+)$/)?.[1]
+    if (!cutoff || (entry.portraitBackground === 'removed' && entry.cutoutReview !== 'approved')) {
+      throw new Error('Page ' + entry.page + ' is missing its original cutoff or cutout approval.')
+    }
+    const row = { ...origin, batch: entry.batch, ...fields }
+    const { fits, issues } = planPage(row, cutoff, design)
+    if (issues.length) throw new Error('Page ' + entry.page + ' — ' + issues.map(({ message }) => message).join(' '))
+    const [originalPortrait, originalLogo] = reusePageImages(source, source.getPage(index), copiedImages)
+    const newPortrait = replacements.portrait
+    const newLogo = replacements.logo
+    const portrait = newPortrait ? await embedPortrait(design.document, newPortrait) : originalPortrait
+    const logo = newLogo ? await design.document.embedPng(newLogo.bytes) : originalLogo
+    if ((newPortrait && (portrait.width !== newPortrait.width || portrait.height !== newPortrait.height))
+      || (newLogo && Math.max(logo.width, logo.height) > 640)) {
+      throw new Error('A prepared replacement did not pass its image dimension checks.')
+    }
+    replacementIndices.set(index, design.document.getPageCount())
+    await drawPlacementPage(design, fits, portrait, logo, layout)
+    manifest.pages[index] = {
+      ...entry, studentName: row.name, sourceStudentName: entry.sourceStudentName ?? entry.studentName,
+      proofreadEdits: fields, proofreadImageLayout: layout,
+      ...(newPortrait ? {
+        portrait: 'Proofreading replacement', portraitHash: newPortrait.sourceHash, portraitPixelHash: newPortrait.pixelHash,
+        portraitMatch: 'proofreading replacement', portraitMatchConfidence: undefined, portraitMatchReason: undefined,
+        portraitBackground: newPortrait.backgroundRemoved ? 'removed' : 'original transparency',
+        cutoutSha256: newPortrait.cutoutSha256, cutoutReview: newPortrait.cutoutSha256 ? 'approved' : undefined,
+      } : {}),
+      ...(newLogo ? { logo: 'Proofreading replacement', logoHash: newLogo.sourceHash, logoMatch: 'proofreading replacement' } : {}),
+      renderedFields: Object.fromEntries(fits.map(([name, fitted]) => [name, fitted.lines.join(' ')])),
+      renderedTypography: Object.fromEntries(fits.map(([name, { font, size, lines, horizontalScale }]) =>
+        [name, { font, size, lines, horizontalScale }])),
+    }
+  }
+  await finalizeCffFonts(design)
+  const output = await PDFDocument.create()
+  const originals = source.getPageIndices().filter((index) => !replacementIndices.has(index))
+  const kept = await output.copyPages(source, originals)
+  const replacements = await output.copyPages(design.document, [...replacementIndices.values()])
+  let keptIndex = 0
+  for (const index of source.getPageIndices()) {
+    output.addPage(replacementIndices.has(index) ? replacements[replacementIndices.get(index)] : kept[keptIndex++])
+  }
+  output.setTitle('PIBM Placement Results')
+  output.setSubject('Generated placement pages with reviewed text corrections')
+  return { pdf: await output.save(), manifest }
 }

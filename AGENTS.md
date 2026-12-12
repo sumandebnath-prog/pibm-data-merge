@@ -5,6 +5,7 @@ For each project task, read the [Project Bible](docs/PROJECT_BIBLE.md) for archi
 ## Project boundaries
 
 - This directory is the public GitHub repository. The current app is published through GitHub Pages from `main`.
+- The optional proofreading workspace uses its own Supabase Free project. Record the Pages revision and the hosted pilot API version separately. Use the [pilot setup and test instructions](README.md#local-setup-for-the-proofreading-pilot) for collaboration tests.
 - The parent Windows workspace also contains the legacy InDesign data-prep HTML and a local fixture note. Keep the legacy file with its embedded roster, private fixture links, student workbooks, image paths, outputs, and credentials outside tracked files and the Pages build.
 - Treat owner-provided workbooks, folders, and Drive files as read-only. Use synthetic fixtures for regression coverage and keep temporary inputs and outputs under `work/` or a local temporary directory.
 - Keep worksheet provenance, within-batch identity checks, explicit exclusions, and generated-cutout approval checks intact when changing the workflow. Treat the worker as the authority for export eligibility.

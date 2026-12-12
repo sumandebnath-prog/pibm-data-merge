@@ -1,0 +1,4 @@
+project_id = "placement-pdf-studio"
+
+[functions.proofreading]
+verify_jwt = false

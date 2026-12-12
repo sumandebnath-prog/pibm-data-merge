@@ -4,6 +4,7 @@
 
 - [Project Bible](docs/PROJECT_BIBLE.md) covers both tools, the Studio architecture, data contracts, quality checks, and release workflow.
 - [Current handoff](docs/HANDOFF.md) records the release, test evidence, known blockers, and recent tasks.
+- [Proofreading implementation plan](docs/PROOFREADING_IMPLEMENTATION_PLAN.md) records pilot scope, architecture, and remaining acceptance checks.
 - [Agent instructions](AGENTS.md) describe which documentation to update as work progresses.
 
 ## Run Studio
@@ -25,6 +26,34 @@ Open the loopback URL printed by Vite in desktop Chrome or Edge. Run `npm.cmd ru
 6. Save the PDF and manifest together. Follow the [publication checks](#before-publishing-a-student-pdf) for the intended student release.
 
 Studio embeds portrait colors as high-quality JPEG and keeps cutout transparency and logos lossless. If an export still reaches the 320 MiB prepared-image limit, build smaller selections.
+
+### Local setup for the proofreading pilot
+
+The default GitHub Pages deployment runs Studio's PDF generation workflow. To enable proofreading in a local or separate pilot frontend, add these settings to the Git-ignored `.env.local`. Use the Project URL and the browser publishable key from the Supabase project's Connect dialog or API Keys settings. Restart Vite after editing the file.
+
+```dotenv
+VITE_SUPABASE_URL=
+VITE_SUPABASE_PUBLISHABLE_KEY=
+```
+
+Keep the secret key, `service_role` key, database password, and any Supabase CLI access token out of `VITE_` variables. Pilot schema and server setup are tracked separately from these browser settings. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys) · [Proofreading implementation plan](docs/PROOFREADING_IMPLEMENTATION_PLAN.md)
+
+On a new Supabase Free pilot, apply [the base migration](supabase/migrations/20261212000100_proofreading.sql), [the editing migration](supabase/migrations/20261212000200_proofreading_edits.sql), and [the revisions migration](supabase/migrations/20261212000300_proofreading_revisions.sql) in order. Then deploy [the proofreading Edge Function](supabase/functions/proofreading/index.ts) using [its configuration](supabase/config.toml). An existing API v2 project needs the revisions migration before the function update. The function validates owner JWTs and guest leases, including on every file part. It accepts the default localhost Vite origin. To support reviewers on other computers, build a separate HTTPS frontend and include its exact origin in the server-only `PROOFREADING_ORIGINS` allowlist. [Supabase deployment](https://supabase.com/docs/guides/functions/deploy)
+
+Create or select the pilot owner's Supabase Auth user and have the project administrator add its verified user ID to `studio_proof.owners`. The browser's **Proofreading tasks** page accepts that user's email/password. **Share for proofreading** uses the current Studio export, or the owner can provide a matching PDF, original Excel, and manifest from the tasks page. Always start with synthetic inputs. A localhost invitation works on this computer. A separate HTTPS preview is required for guests on other computers.
+
+The editor prepares replacement images on the reviewer's computer and stores the prepared image in private task storage. A generated portrait cutout is previewed before it can be applied. Use page numbers or ranges for a text batch. The app checks each selected page before saving the batch.
+
+With API v3, the owner can select **Publish corrected proof** after a handoff and a saved correction. Existing links open the new proof after all parts upload. Reviewers can switch to the original, and marks stay on the proof where they were made. A new proof requires a reviewer handoff from that version. The Free pilot supports two corrected releases per task, plus the original. The owner saves the marked or final PDF before confirming completion. The server then retains only the history entry.
+
+Run the isolated synthetic Chrome test from this checkout on Windows. It exercises the Studio generator, both guest roles, the two-window gate, offline recovery, image replacement, framing, batch edits, republishing, and both completion paths. It uses local PostgreSQL and an in-memory storage adapter. Set `PROOF_TEST_PAGES=353` to generate a full-size fixture. The test saves synthetic artifacts under `work/`.
+
+```powershell
+npm.cmd install --prefix work/proofreading-test-tools @electric-sql/pglite@0.6.3 playwright-core@1.66.0
+node tools/test-proofreading.mjs
+```
+
+Set `PROOF_TEST_HOSTED=1` to run against the pilot project in `.env.local`. Keep the pilot free of active tasks. The test opens a one-time local sign-in page for the registered owner, then creates and completes two synthetic tasks using that temporary session. It requires API v3 and a matching local frontend to test republishing on Supabase.
 
 ## Before publishing a student PDF
 

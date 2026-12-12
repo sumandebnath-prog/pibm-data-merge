@@ -5,3 +5,5 @@ work/
 .env
 .env.*
 /assets/
+/supabase/.temp/
+/supabase/.branches/

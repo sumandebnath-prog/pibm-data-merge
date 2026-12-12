@@ -19,6 +19,7 @@ let excludedPage = 0
 let reviewFiles = new Map()
 let cutoutReview
 let finishedPdf
+let finishedManifest
 let matchReviewId
 let draftMatchReview = false
 let matchPreview
@@ -33,6 +34,8 @@ const downloadUrls = new Set()
 
 function resetDownloads() {
   finishedPdf = undefined
+  finishedManifest = undefined
+  $('shareProof').hidden = true
   closeMatchPreview()
   for (const url of downloadUrls) URL.revokeObjectURL(url)
   downloadUrls.clear()
@@ -728,7 +731,8 @@ function makeWorker() {
         + (excludedCount ? ' ' + excludedCount.toLocaleString() + (excludedCount === 1 ? ' student excluded.' : ' students excluded.') : '')
         + (currentMatches.length ? ' Review the similar photo names below.' : '')
       finishedPdf = addDownload('pdf', data.pdf, 'application/pdf')
-      addDownload('manifest', JSON.stringify(data.manifest, null, 2), 'application/json')
+      finishedManifest = addDownload('manifest', JSON.stringify(data.manifest, null, 2), 'application/json')
+      $('shareProof').hidden = !import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
       updateMatchPreviewButtons()
     } else if (data.type === 'fatal') {
       $('jobStatus').textContent = data.message
@@ -747,6 +751,21 @@ function makeWorker() {
     $('jobStatus').textContent = event.message || 'The browser worker stopped. Re-import the workbook.'
   }
   return active
+}
+
+$('shareProof').onclick = async () => {
+  const source = { pdf: finishedPdf, manifest: finishedManifest, workbook: $('workbook').files[0] }
+  if (!source.pdf || !source.manifest || !source.workbook) return
+  const { startWorkspace } = await import('./review/workspace.js')
+  startWorkspace(source)
+}
+
+if (import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY) {
+  const link = document.createElement('a')
+  link.className = 'button secondary'
+  link.href = '?proofreading=1'
+  link.textContent = 'Proofreading tasks'
+  document.querySelector('main').append(link)
 }
 
 function importWorkbook(keepExclusions = false) {
