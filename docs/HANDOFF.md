@@ -10,6 +10,7 @@ Updated 12 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_B
 | Published app | GitHub Pages serves the browser-only studio. Node 24 builds it through the repository workflow. The configured Actions secret is `VITE_GOOGLE_DRIVE_API_KEY`. [Open Studio](https://sumandebnath-prog.github.io/pibm-data-merge/) |
 | Branding | The Studio header and favicon use the PIBM wordmark from the approved A4 master. The tested build displays the full institute name and uses the blue and gold identity. The PDF export uses the original approved master. |
 | PDF typography | Studio bundles five Geologica weights and TeX Gyre Adventor Bold. The open faces match the reference's typographic roles, and the renderer keeps the original frames, default sizes, and the cutoff superscript. The 354-row demo passed the typography check using these fonts. |
+| Portrait placement | Local renderer fills the original portrait frame height and clips the sides. The previous hosted demo fitted most cutouts to the frame width, leaving a median portrait height of 249.5 pt. |
 | Matching | The supplied demo contains 354 rows. All 330 prior portrait assignments were preserved and 18 formerly blocked rows became automatic matches, including 11 reordered complete names. The initial live check showed 65 optional name flags and six rows requiring a choice. The demo matched all 44 company logos, including JFIF assets and known brand variations. |
 | Review | Soft portrait matches and company logo aliases can be inspected in the browser. Green means auto-selected, red means manual action, and neutral covers choices awaiting a rebuild and exclusions. The manifest lists the students deliberately omitted from a build. |
 | Real demo export | Verified 353 PDF pages and 353 manifest entries from the 354-row workbook. The owner approved five portrait selections and one exclusion for a duplicate assignment. All 353 media requests returned HTTP 200. The PDF was 88.2 MiB. The workbook and both source folders were kept read-only. |
@@ -19,7 +20,7 @@ The Windows workspace has a local-only fixture note in its parent directory. Age
 
 ## Next verification or work
 
-1. **Remaining demo portrait.** The omitted row needs a distinct source portrait before it can be included. The approved 353-page export is complete.
+1. **Updated portrait export.** Verify the resized portraits in a fresh hosted 353-page build. The omitted row needs a distinct source portrait before it can be included.
 2. **Representative capacity test.** The 353-page demo establishes one real-size run. Record peak memory for larger batches on the designer workstation. The existing 5,000-row benchmark used small synthetic inputs.
 
 ## Verification and limits
@@ -38,6 +39,10 @@ The Windows workspace has a local-only fixture note in its parent directory. Age
 ## Task log
 
 Newest entries go first. Add the date and requested outcome, the applicable revision or files, the evidence, and any follow-up. Keep earlier context in Git history and the milestones below.
+
+### 12 December 2026 · Restore the original portrait scale
+
+Measured the placement rectangles in the owner's 354-page design PDF and the previous 353-page Studio export. The original portraits generally fill a 338.969 pt high frame. The old width-first fit left a median height of 249.5 pt. The renderer now scales the trimmed portrait to the reference height, centers it horizontally, and clips side overflow to the original rectangle. An alpha-mask check on the previous 353 supplied cutouts confirmed the new clip keeps the visible upper 45% of each cutout within the frame. The Pages-prefix build and two Chrome exports covering wide and narrow synthetic portraits passed. Verified exact alpha samples, frame dimensions, aspect ratio, logo encoding, and manifest hashes. The updated live export is pending.
 
 ### 12 December 2026 · Fix prepared-image size and retry the live demo
 

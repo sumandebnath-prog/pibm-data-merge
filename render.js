@@ -17,20 +17,20 @@ const logoFrame = { x: 56.693, y: 512.598, width: 234.331, height: 102.52 }
 const inputLimit = 30 * 1024 ** 2
 const documentAssetBudget = 320 * 1024 ** 2
 
-function contain(page, image, frame, bottom) {
-  const fitHeight = frame.height / image.height
-  // The original portrait fills the height with a small bleed at the side edges.
-  const smallBleed = bottom && image.width * fitHeight <= frame.width * 1.02 && image.width * fitHeight > frame.width
-  const scale = smallBleed ? fitHeight : Math.min(frame.width / image.width, fitHeight)
+function drawPortrait(page, image) {
+  const { x, y, width, height } = portraitFrame
+  const imageWidth = image.width * height / image.height
+  page.pushOperators(pushGraphicsState(), rectangle(x, y, width, height), clip(), endPath())
+  page.drawImage(image, { x: x + (width - imageWidth) / 2, y, width: imageWidth, height })
+  page.pushOperators(popGraphicsState())
+}
+
+function drawLogo(page, image) {
+  const { x, y, width: frameWidth, height: frameHeight } = logoFrame
+  const scale = Math.min(frameWidth / image.width, frameHeight / image.height)
   const width = image.width * scale
   const height = image.height * scale
-  if (smallBleed) page.pushOperators(pushGraphicsState(), rectangle(frame.x, frame.y, frame.width, frame.height), clip(), endPath())
-  page.drawImage(image, {
-    x: frame.x + (frame.width - width) / 2,
-    y: frame.y + (bottom ? 0 : (frame.height - height) / 2),
-    width, height,
-  })
-  if (smallBleed) page.pushOperators(popGraphicsState())
+  page.drawImage(image, { x: x + (frameWidth - width) / 2, y: y + (frameHeight - height) / 2, width, height })
 }
 
 function portraitBounds(context, width, height) {
@@ -201,8 +201,8 @@ function planPage(row, date, { faces }) {
 async function drawPlacementPage({ document, background, fonts, faces }, fits, portraitImage, logoImage) {
   const page = document.addPage([W, H])
   page.drawPage(background, { x: 0, y: 0, width: W, height: H })
-  contain(page, portraitImage, portraitFrame, true)
-  if (logoImage) contain(page, logoImage, logoFrame, false)
+  drawPortrait(page, portraitImage)
+  if (logoImage) drawLogo(page, logoImage)
   await drawPlacementText(page, fits, fonts, faces)
 }
 
