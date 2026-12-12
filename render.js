@@ -1,34 +1,18 @@
-import { PDFDocument, rgb } from 'pdf-lib'
+import {
+  PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, clip, decodePDFRawStream, endPath,
+  popGraphicsState, pushGraphicsState, rectangle,
+} from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
-import { displayText } from './workbook.js'
 import { issue } from './portrait-matching.js'
 import { readDriveFile } from './drive.js'
 import { removeBackground } from './cutout.js'
+import { drawPlacementText, loadPlacementFonts, planPlacementText } from './placement-type.js'
 import templateUrl from './output/pdf/placement-template.pdf?url'
 
 const W = 595.276
 const H = 841.89
-const navy = rgb(.13, .16, .37)
-const white = rgb(1, 1, 1)
-const black = rgb(0, 0, 0)
-const orange = rgb(1, .49, 0)
-const yellow = rgb(1, .78, 0)
-const field = (x, top, width, height, size, min, maxLines, style, color, center = false) =>
-  ({ x, top, width, height, size, min, maxLines, style, color, center })
-const layout = {
-  batch: field(56.7, 172, 237, 30, 19.2, 13, 1, 'bold', orange),
-  role: field(56.7, 351, 232, 36, 16, 11, 2, 'bold', black),
-  sector: field(56.7, 394, 232, 42, 16, 11, 2, 'bold', black),
-  package: field(56.7, 446, 232, 73, 50, 25, 1, 'bold', navy),
-  name: field(72.3, 548, 200, 70, 26, 15, 3, 'bold', white),
-  course: field(72.3, 638, 207, 27, 22, 12, 1, 'bold', white),
-  specialization: field(72.3, 667, 207, 42, 20, 11, 2, 'regular', white),
-  location: field(309, 580, 217, 39, 15, 10, 2, 'regular', black),
-  college: field(309, 661, 220, 47, 15, 10, 3, 'regular', black),
-  date: field(56.7, 760, 482, 24, 13, 10, 1, 'bold', yellow, true),
-}
-const portraitFrame = { x: 298.9, top: 181.8, width: 239.8, height: 344.6 }
-const logoFrame = { x: 71.5, top: 238.3, width: 204.5, height: 78.9 }
+const portraitFrame = { x: 299.055, y: 315.362, width: 239.528, height: 338.969 }
+const logoFrame = { x: 56.693, y: 512.598, width: 234.331, height: 102.52 }
 const inputLimit = 30 * 1024 ** 2
 const documentAssetBudget = 320 * 1024 ** 2
 
@@ -37,73 +21,20 @@ export function sha256(bytes) {
     Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join(''))
 }
 
-function fitText(value, spec, font, charset) {
-  for (const char of value) {
-    if (!charset.has(char.codePointAt(0))) throw new Error('The template font does not cover character “' + char + '”.')
-  }
-  const words = value.split(' ')
-  for (let size = spec.size; size >= spec.min; size -= .5) {
-    const height = font.heightAtSize(size)
-    const lineStep = Math.max(size * 1.1, height)
-    const lines = []
-    let line = ''
-    let wordTooLong = false
-    for (const word of words) {
-      if (font.widthOfTextAtSize(word, size) > spec.width) {
-        wordTooLong = true
-        break
-      }
-      const trial = line ? line + ' ' + word : word
-      if (line && font.widthOfTextAtSize(trial, size) > spec.width) {
-        lines.push(line)
-        line = word
-      } else line = trial
-    }
-    if (line) lines.push(line)
-    const measured = height + (lines.length - 1) * lineStep
-    if (wordTooLong || lines.length > spec.maxLines || measured > spec.height) continue
-    const inset = spec.center ? (spec.height - measured) / 2 : 1
-    const firstY = H - spec.top - inset - font.heightAtSize(size, { descender: false })
-    return { lines, size, lineStep, firstY }
-  }
-  throw new Error('Text cannot fit at the minimum readable size. Approve a shorter display value or revise the template.')
-}
-
-function fieldsFor(row, date) {
-  const packageText = displayText(row.package)
-  return {
-    batch: 'RESULTS ' + displayText(row.batch),
-    role: displayText(row.role),
-    sector: displayText(row.sector),
-    package: /^[0-9]+(?:[.,][0-9]+)?$/.test(packageText) ? packageText + ' LPA' : packageText,
-    name: displayText(row.name).toUpperCase(),
-    course: displayText(row.course),
-    specialization: displayText(row.specialization),
-    location: [row.city, row.state].filter(Boolean).map(displayText).join(', '),
-    college: displayText(row.college),
-    date: 'Results Till ' + date,
-  }
-}
-
-function drawText(page, fitted, spec, font) {
-  fitted.lines.forEach((line, index) => {
-    const inset = spec.center ? (spec.width - font.widthOfTextAtSize(line, fitted.size)) / 2 : 0
-    page.drawText(line, {
-      x: spec.x + inset, y: fitted.firstY - index * fitted.lineStep,
-      size: fitted.size, font, color: spec.color,
-    })
-  })
-}
-
 function contain(page, image, frame, bottom) {
-  const scale = Math.min(frame.width / image.width, frame.height / image.height)
+  const fitHeight = frame.height / image.height
+  // The original portrait fills the height with a small bleed at the side edges.
+  const smallBleed = bottom && image.width * fitHeight <= frame.width * 1.02 && image.width * fitHeight > frame.width
+  const scale = smallBleed ? fitHeight : Math.min(frame.width / image.width, fitHeight)
   const width = image.width * scale
   const height = image.height * scale
+  if (smallBleed) page.pushOperators(pushGraphicsState(), rectangle(frame.x, frame.y, frame.width, frame.height), clip(), endPath())
   page.drawImage(image, {
     x: frame.x + (frame.width - width) / 2,
-    y: H - frame.top - frame.height + (bottom ? 0 : (frame.height - height) / 2),
+    y: frame.y + (bottom ? 0 : (frame.height - height) / 2),
     width, height,
   })
+  if (smallBleed) page.pushOperators(popGraphicsState())
 }
 
 function portraitBounds(context, width, height) {
@@ -170,47 +101,49 @@ async function prepareImage(asset, portrait) {
   }
 }
 
-async function assetBytes(url) {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error('A template or font could not be loaded (HTTP ' + response.status + ').')
-  return response.arrayBuffer()
-}
-
-const fontUrl = (name) => import.meta.env.BASE_URL.replace(/\/?$/, '/') + 'fonts/SourceSans3-' + name + '.ttf'
 async function loadPlacementDesign() {
-  const [templateBytes, regular, bold] = await Promise.all([
-    assetBytes(templateUrl), assetBytes(fontUrl('Regular')), assetBytes(fontUrl('Bold')),
-  ])
+  const [response, faces] = await Promise.all([fetch(templateUrl), loadPlacementFonts()])
+  if (!response.ok) throw new Error('The template could not be loaded (HTTP ' + response.status + ').')
+  const templateBytes = await response.arrayBuffer()
   const document = await PDFDocument.create()
   document.registerFontkit(fontkit)
   const template = await PDFDocument.load(templateBytes)
   const [background] = await document.embedPages([template.getPage(0)])
   if (Math.abs(background.width - W) > .05 || Math.abs(background.height - H) > .05) throw new Error('Template must be the approved portrait A4 page.')
-  const fonts = {
-    regular: await document.embedFont(regular, { subset: true }),
-    bold: await document.embedFont(bold, { subset: true }),
-  }
-  const charsets = Object.fromEntries(Object.entries(fonts).map(([style, font]) => [style, new Set(font.getCharacterSet())]))
-  return { templateBytes, document, background, fonts, charsets }
+  return { templateBytes, document, background, fonts: {}, faces }
 }
 
-function planPage(row, date, { fonts, charsets }) {
-  const issues = []
-  const fits = []
-  for (const [name, value] of Object.entries(fieldsFor(row, date))) {
-    const spec = layout[name]
-    try { fits.push([name, fitText(value, spec, fonts[spec.style], charsets[spec.style])]) }
-    catch (error) { issues.push(issue(row, name + ': ' + error.message)) }
+async function finalizeCffFonts({ document, fonts, faces }) {
+  const { context } = document
+  for (const [style, font] of Object.entries(fonts)) {
+    const { source } = faces[style]
+    if (!source['CFF ']) continue
+    await font.embed()
+    const descendant = context.lookup(font.ref, PDFDict).lookup(PDFName.of('DescendantFonts'), PDFArray).lookup(0, PDFDict)
+    const descriptor = descendant.lookup(PDFName.of('FontDescriptor'), PDFDict)
+    const ref = descriptor.get(PDFName.of('FontFile3'))
+    const stream = context.lookup(ref, PDFRawStream)
+    const bytes = decodePDFRawStream(stream).decode()
+    // Fontkit can write an out-of-range CFF header offSize. PDF readers then silently substitute outlines.
+    if (bytes[0] === 1 && (bytes[3] < 1 || bytes[3] > 4)) {
+      bytes[3] = 4
+      context.assign(ref, context.flateStream(bytes, { Subtype: 'CIDFontType0C' }))
+    }
   }
+}
+
+function planPage(row, date, { faces }) {
+  const issues = []
+  const fits = planPlacementText(row, date, faces, (message) => issues.push(issue(row, message)))
   return { fits, issues }
 }
 
-function drawPlacementPage({ document, background, fonts }, fits, portraitImage, logoImage) {
+async function drawPlacementPage({ document, background, fonts, faces }, fits, portraitImage, logoImage) {
   const page = document.addPage([W, H])
   page.drawPage(background, { x: 0, y: 0, width: W, height: H })
   contain(page, portraitImage, portraitFrame, true)
   if (logoImage) contain(page, logoImage, logoFrame, false)
-  for (const [name, fitted] of fits) drawText(page, fitted, layout[name], fonts[layout[name].style])
+  await drawPlacementText(page, fits, fonts, faces)
 }
 
 export async function previewMatchedPlacement({ row, portrait, logoSelection, date }) {
@@ -227,13 +160,14 @@ export async function previewMatchedPlacement({ row, portrait, logoSelection, da
       logoImage = await document.embedPng(prepared.bytes)
     } catch (error) { issues.push(issue(row, 'Logo ' + logo.path + ': ' + error.message)) }
   }
-  drawPlacementPage(design, fits, await document.embedPng(photo.bytes), logoImage)
+  await drawPlacementPage(design, fits, await document.embedPng(photo.bytes), logoImage)
+  await finalizeCffFonts(design)
   return { pdf: await document.save(), notices: issues.map(({ message }) => message) }
 }
 
 export async function preparePlacementPdf({ rows, portraits, logos, date, workbookHash }, progress) {
   const design = await loadPlacementDesign()
-  const { document, templateBytes } = design
+  const { document, templateBytes, faces } = design
   const issues = []
   const planned = []
   for (const row of rows) {
@@ -289,7 +223,7 @@ export async function preparePlacementPdf({ rows, portraits, logos, date, workbo
     }
     if (logoResult.error) continue
     reserve(photo.bytes)
-    drawPlacementPage(design, fits, await document.embedPng(photo.bytes), logoResult.image)
+    await drawPlacementPage(design, fits, await document.embedPng(photo.bytes), logoResult.image)
     manifests.push({
       page: index + 1, sheet: row.sheet, row: row.row, studentId: row.roll || null, studentName: row.name, batch: row.batch,
       company: row.company, portrait: portrait.path, portraitHash: photo.sourceHash, logo: logo.path, logoHash: logoResult.hash, logoMatch,
@@ -297,13 +231,18 @@ export async function preparePlacementPdf({ rows, portraits, logos, date, workbo
       portraitBackground: photo.backgroundRemoved ? 'removed' : 'original transparency',
       cutoutSha256: photo.backgroundRemoved ? await sha256(photo.bytes) : undefined,
       renderedFields: Object.fromEntries(fits.map(([name, fitted]) => [name, fitted.lines.join(' ')])),
+      renderedTypography: Object.fromEntries(fits.map(([name, { font, size, lines, horizontalScale }]) =>
+        [name, { font, size, lines, horizontalScale }])),
     })
   }
   if (issues.length || logoErrors.size) return { issues, logoErrors }
   if (document.getPageCount() !== rows.length || manifests.length !== rows.length) throw new Error('PDF page count does not match the workbook.')
+  await finalizeCffFonts(design)
   document.setTitle('PIBM Placement Results')
   document.setSubject('Generated placement pages')
-  return { document, manifest: { workbookSha256: workbookHash, templateSha256: templateHash, pages: manifests } }
+  const fontSha256 = Object.fromEntries(await Promise.all(Object.values(faces).map(async ({ source, bytes }) =>
+    [source.postscriptName, await sha256(bytes)])))
+  return { document, manifest: { workbookSha256: workbookHash, templateSha256: templateHash, fontSha256, pages: manifests } }
 }
 
 export async function previewPlacementPage(document, number) {

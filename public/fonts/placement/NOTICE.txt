@@ -1,0 +1,19 @@
+Placement PDF Studio export fonts
+
+Geologica
+Copyright 2020 The Geologisk Project Authors.
+License: SIL Open Font License 1.1. See geologica-OFL.txt.
+The five static TTF files use weights 400, 600, 700, 800, and 900. They were
+instantiated with FontTools from the upright variable font at its default
+cursive and sharpness settings. The original source and license are available at:
+https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/geologica
+
+TeX Gyre Adventor Bold, version 2.501
+Copyright 2007–2018 B. Jackowski, J.M. Nowacki et al. on behalf of TeX Users Groups.
+License: GUST Font License, based on the LaTeX Project Public License 1.3c.
+See GUST-FONT-LICENSE.txt and LPPL-1.3c.txt.
+Studio redistributes the unchanged Bold OpenType file from the Adventor work.
+The full upstream collection and Adventor manifest are available at:
+https://ctan.org/pkg/tex-gyre-adventor
+https://mirrors.ctan.org/fonts/tex-gyre.zip
+https://mirrors.ibiblio.org/pub/mirrors/CTAN/fonts/tex-gyre/doc/MANIFEST-TeX-Gyre-Adventor.txt

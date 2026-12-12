@@ -4,3 +4,4 @@ work/
 .vercel/
 .env
 .env.*
+/assets/

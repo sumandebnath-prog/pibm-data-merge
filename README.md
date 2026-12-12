@@ -16,14 +16,16 @@ Open a terminal in this folder and run the following commands. The local workflo
 Open the loopback URL printed by Vite in desktop Chrome or Edge. Run `npm.cmd run build` to create the static website in `dist/`.
 
 1. Upload the workbook. Review the detected batches and the imported and skipped sheets.
-2. Enter the results cutoff label, for example `1 December 2026`. It is a publishing label and does not filter the workbook.
+2. Enter the results cutoff label, for example `1st December 2026`. It is a publishing label and does not filter the workbook.
 3. Choose one portrait folder per batch and one shared logo folder. A source can be local or a Drive link. If the app needs a manual logo choice, use **Company logo review** once for all students with that company and workbook logo setting.
 4. Select **Check and build PDF**. Under **Similar photo names to review**, each row shows its auto-selected photo. Use **Preview on template** to inspect it. If the full build has blocking issues, the same button shows a one-page draft with any unavailable logo or text left blank. If you choose a different file or resolve an ambiguous match, run the check again. For new cutouts, review each placement page, choose **Approve cutout**, then choose **Export reviewed PDF**.
 5. Use **Exclude from PDF** on a flagged student to omit that student's page from this build. Use **Restore student** under **Excluded from this PDF** to include them again, then rebuild. The manifest lists the deliberately excluded rows.
 
 ## Template and workbook
 
-The [blank A4 master](output/pdf/placement-template.pdf) keeps the institutional branding, fixed labels and original page artwork. The sample student, portrait, company logo, batch line, and cutoff were removed. Reusable field measurements are in [render.js](render.js). The original PDF embeds subsets of Alfabet and Avant Garde. The prototype embeds [Source Sans 3](https://github.com/adobe-fonts/source-sans/blob/release/LICENSE.md) for variable text. Exact typography needs full source fonts with suitable embedding rights.
+The [blank A4 master](output/pdf/placement-template.pdf) keeps the institutional branding, fixed labels, and original page artwork. The sample student, portrait, company logo, batch line, and cutoff were removed. Studio bundles five Geologica weights for variable text and TeX Gyre Adventor Bold for the package figure. These open fonts were selected by comparing glyph shapes and widths with the original Alfabet and ITC Avant Garde. The files are loaded automatically from Studio. [Font sources and licenses](public/fonts/placement/NOTICE.txt)
+
+[placement-type.js](placement-type.js) defines the reference sizes, leading, colors, and baselines. Studio wraps values at word boundaries within the original frames, keeps the reference size when the value fits, and uses the same face at a smaller size when necessary. An unsupported character or a value that cannot fit at the readable minimum becomes a row-specific QC issue. The manifest records each field's font, rendered lines and point size, along with the bundled font hashes.
 
 Use `Name`, `Company`, `Profile`, `Sector`, `Package`, `Course`, `Specialization`, `Native City`, and `Grad College`. `Roll No` and `Native State` are optional. Use a `Batch` or `Cohort` column, a batch-named tab such as `2025-27`, or an explicit default. Duplicate batch and roll number pairs block export when roll numbers are supplied. Keep roll numbers as text if they have leading zeros. Plain numeric packages are printed with `LPA`, consistent with the reference. Enter explicit units in Excel if there is any ambiguity.
 
