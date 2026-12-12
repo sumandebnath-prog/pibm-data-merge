@@ -6,7 +6,9 @@
 - [Current handoff](docs/HANDOFF.md) records the release, test evidence, known blockers, and recent tasks.
 - [Agent instructions](AGENTS.md) describe which documentation to update as work progresses.
 
-## Run the prototype
+## Run Studio
+
+Use the [live Studio](https://sumandebnath-prog.github.io/pibm-data-merge/) or run it locally.
 
 Open a terminal in this folder and run the following commands. The local workflow accepts ordinary local folders and Drive-synced folders without signing in to Google.
 
@@ -20,14 +22,23 @@ Open the loopback URL printed by Vite in desktop Chrome or Edge. Run `npm.cmd ru
 3. Choose one portrait folder per batch and one shared logo folder. A source can be local or a Drive link. If the app needs a manual logo choice, use **Company logo review** once for all students with that company and workbook logo setting.
 4. Select **Check and build PDF**. Under **Similar photo names to review**, each row shows its auto-selected photo. Use **Preview on template** to inspect it. If the full build has blocking issues, the same button shows a one-page draft with any unavailable logo or text left blank. If you choose a different file or resolve an ambiguous match, run the check again. For new cutouts, review each placement page, choose **Approve cutout**, then choose **Export reviewed PDF**.
 5. Use **Exclude from PDF** on a flagged student to omit that student's page from this build. Use **Restore student** under **Excluded from this PDF** to include them again, then rebuild. The manifest lists the deliberately excluded rows.
+6. Save the PDF and manifest together. Follow the [publication checks](#before-publishing-a-student-pdf) for the intended student release.
 
 Studio embeds portrait colors as high-quality JPEG and keeps cutout transparency and logos lossless. If an export still reaches the 320 MiB prepared-image limit, build smaller selections.
+
+## Before publishing a student PDF
+
+1. Reconcile the PDF page count and order with the manifest and record the approved exclusions.
+2. Check flagged portraits against the student records and confirm placeholder values with the data owner. Use verified photos and, where needed, a separate publication copy of the workbook or source assets. Keep the supplied demo workbook and folders read-only.
+3. Re-export after any corrections. Reopen the PDF and verify the corrected pages and their manifest entries. Review any remaining text or logo differences against the intended layout.
+
+The current hosted demo export has 353 verified pages and one approved exclusion from a 354-row workbook. Hold this student PDF for two portrait checks and one placeholder college value. The full-batch review and exact page list are in the private workspace. [Current handoff](docs/HANDOFF.md#current-state)
 
 ## Template and workbook
 
 The [blank A4 master](output/pdf/placement-template.pdf) keeps the institutional branding, fixed labels, and original page artwork. The sample student, portrait, company logo, batch line, and cutoff were removed. Studio bundles five Geologica weights for variable text and TeX Gyre Adventor Bold for the package figure. These open fonts were selected by comparing glyph shapes and widths with the original Alfabet and ITC Avant Garde. The files are loaded automatically from Studio. [Font sources and licenses](public/fonts/placement/NOTICE.txt)
 
-[placement-type.js](placement-type.js) defines the reference sizes, leading, colors, and baselines. Studio wraps values at word boundaries within the original frames, keeps the reference size when the value fits, and uses the same face at a smaller size when necessary. An unsupported character or a value that cannot fit at the readable minimum becomes a row-specific QC issue. The manifest records each field's font, rendered lines and point size, along with the bundled font hashes.
+[placement-type.js](placement-type.js) defines the reference sizes, leading, colors, and baselines. Studio wraps values at word boundaries within the original frames, keeps the reference size when the value fits, and uses the same face at a smaller size when necessary. An unsupported character or a value that cannot fit at the readable minimum becomes a row-specific QC issue. The manifest records each field's font, rendered lines, point size, and horizontal scale, along with the bundled font hashes. The dynamic fit and open fonts can produce different wraps from the manually composed reference.
 
 Use `Name`, `Company`, `Profile`, `Sector`, `Package`, `Course`, `Specialization`, `Native City`, and `Grad College`. `Roll No` and `Native State` are optional. Use a `Batch` or `Cohort` column, a batch-named tab such as `2025-27`, or an explicit default. Duplicate batch and roll number pairs block export when roll numbers are supplied. Keep roll numbers as text if they have leading zeros. Plain numeric packages are printed with `LPA`, consistent with the reference. Enter explicit units in Excel if there is any ambiguity.
 
@@ -65,7 +76,7 @@ For **Vercel**, add `VITE_GOOGLE_DRIVE_API_KEY` under **Project → Settings →
 
 The key is configured once per build, and the team uses the app by pasting folder links. A static build includes its `VITE_` values in the browser bundle. Use a standard Drive-only browser key with website restrictions. Keep private credentials, student workbooks, source portraits, and output PDFs outside the public repository.
 
-The adapter paginates child listings, supplies shared-drive options and resource keys, skips shortcuts, downloads file bytes through Google's dedicated media endpoint, and checks the file version after download. If Studio can list a folder but reports a download failure, test a representative file from the Studio origin. An automated-query 403 without cross-origin headers can appear as a generic browser download error. Standard Drive REST API usage has no billing on the Standard tier. Google's current published REST quotas include 325,000 units per user per project per minute and 1,000,000 per project per minute. A media download costs 200 units. A cold 5,000-portrait job therefore uses about 1 million units across its downloads, before logos, listing and version reads. Use controlled concurrency, caching by ID and version, and resumable jobs. The published daily 5,000-request cap for Drive MCP is separate from this REST workflow. Verify current quotas, rollout dates and project settings before the pilot.
+The adapter paginates child listings, supplies shared-drive options and resource keys, and skips shortcuts. It downloads bytes through Google's dedicated media endpoint, verifies the listed SHA-256 when available, and checks the file version when a checksum is unavailable. An interrupted download is eligible for retry. If Studio can list a folder but reports a download failure, test a representative file from the Studio origin. An automated-query 403 without cross-origin headers can appear as a generic browser download error. For larger batches, estimate media downloads, folder listings, and fallback version checks against the project's Drive REST quotas.
 
 Sources [API key restrictions](https://docs.cloud.google.com/api-keys/docs/add-restrictions-api-keys), [public folder listings](https://developers.google.com/workspace/drive/api/guides/search-files#list_files_in_a_public_folder), [downloads](https://developers.google.com/workspace/drive/api/guides/manage-downloads), [resource keys](https://developers.google.com/workspace/drive/api/guides/resource-keys), [Drive quotas](https://developers.google.com/workspace/drive/api/guides/quotas), [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets), and [Vite environment variables](https://vite.dev/guide/env-and-mode).
 
@@ -85,7 +96,7 @@ Sources [MediaPipe Image Segmenter](https://developers.google.com/edge/mediapipe
 | Same photo used for two students | File identity, source SHA-256, and a hash of canonical decoded portrait pixels. Lossy recompression or significant cropping requires a production similarity review stage. |
 | Wrong data | Required values from formatted workbook cells, conflicting-batch and duplicate-ID checks, and row/page provenance. A wrong value in the source workbook or a correctly labelled file containing the wrong person still requires human verification. |
 | Long text and missing glyphs | Measure by embedded font, wrap into allowed lines, and reduce to the readable minimum. Block fields that cannot fit or use unsupported glyphs. |
-| Image overflow | Trim alpha margins, preserve aspect ratio, fit inside the frame, and route new cutouts through template review. Unusable masks block export. |
+| Image overflow | Trim alpha margins, preserve aspect ratio, and center the portrait at the original frame's 338.969 pt height. Clip side overflow at the frame edges. Company logos fit inside their own frame. Unusable masks block export, and new cutouts go through template review. |
 | Partial output | A blocking issue on an included row prevents final download. The page count must equal the number of included rows. Any explicit exclusions are recorded alongside the workbook, template, and image hashes. |
 
 ## Production path to 5,000 real portraits
@@ -97,6 +108,8 @@ Sources [MediaPipe Image Segmenter](https://developers.google.com/edge/mediapipe
 5. Reopen the final PDF independently. Verify count, page order, text and image placement against the manifest. Render representative pages for each batch and every minimum-size text case. Exercise 100, 1,000 and 5,000 records on real-sized inputs, plus cancellation, disk-full, source changes, and restart.
 
 ## Prototype verification
+
+The hosted build at `7cbea58` exported an 88.2 MiB, 353-page demo with the reference portrait height and successful downloads for all 353 Drive portraits. A separate comparison against the original found differences in text sizes, wrapping, baselines, and logo placement. See the handoff for the publication review status and the findings from the real-size run. [Hosted deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/48973150373) · [Audit summary](docs/HANDOFF.md#verification-and-limits)
 
 The production build passed a Chrome test using 5,000 synthetic workbook rows, four batch folders, and 5,000 distinct small PNG portraits. The browser generated one 5,000-page PDF of approximately 7.45 MB in about 118 seconds including browser I/O and verification. Every PDF page was checked for the intended student text and matched to its original portrait hash. This is a correctness and scale test with small fixtures. It does not estimate throughput for production photo files or live Drive downloads.
 

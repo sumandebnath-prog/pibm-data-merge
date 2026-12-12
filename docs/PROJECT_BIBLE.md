@@ -28,9 +28,17 @@ The Studio masthead pairs the PIBM wordmark with the institute and tool names. T
 5. In **Similar photo names to review**, use **Preview on template** to check the selected portrait in context. For a blocked job, the preview is a one-page draft with unavailable logo or text omitted. For a successful job, the app reads the required portion of the PDF already in the browser. Preview requests start on demand.
 6. Resolve ambiguous portraits in **Issues to resolve**. Resolve a missing or ambiguous company logo once in **Company logo review** for the affected group. Use **Exclude from PDF** if a flagged student should be omitted from this job. **Restore student** returns the student to the next check. Rebuild after choosing a different asset or altering exclusions.
 7. For automatically cut out photos, use **Review new cutouts**. Wait for each page preview, examine the edges and composition, and select **Approve cutout** or **Needs replacement**. The worker enables final export after all newly produced cutouts are approved. Existing transparent cutouts skip this approval step.
-8. Download the PDF and page manifest. Check the page count and a representative sample. Download the QC report while a blocked job is under review. Record purposeful exclusions with the delivery.
+8. Download the PDF and page manifest. Check the page count and a representative sample. Download the QC report while a blocked job is under review. Record purposeful exclusions, then follow the publication review for the intended batch.
 
 Studio keeps review choices and results in the browser session. Changes to inputs or selections invalidate the prepared results and require a rebuild. A new workbook starts a new review. Keep the source files and a copy of the delivered manifest if a job needs to be reproduced later.
+
+### Publication review
+
+The hosted release, a successful PDF export, and approval to publish that PDF are tracked separately. The worker checks required fields, match eligibility, source identity, and cutout approvals. Filename matching identifies the selected file. A source hash verifies its bytes. The operator checks that flagged portraits show the intended students and that workbook values come from the authoritative records.
+
+Use the manifest's original worksheet and row to reconcile each PDF page and approved exclusion. When comparing with a reference PDF, account for approved exclusions before pairing pages. Check actual point sizes, line breaks, visible logo scale and placement, and portrait composition. The approved substitute fonts and the dynamic text fit can change wraps or vertical positions. Record the observed deviations in the private review.
+
+Confirm any flagged portrait or placeholder value before publishing. If the approved correction requires editing data, use a separate publication workbook or verified asset copy and leave the supplied test inputs read-only. Re-export, then check the corrected pages against the new manifest. Owners can find exact page and worksheet references in the private fixture note and report. [Designer checklist](../README.md#before-publishing-a-student-pdf) · [Current handoff](HANDOFF.md#current-state)
 
 ## Workbook and sources
 
@@ -110,7 +118,7 @@ npm.cmd run preview
 
 Open the loopback URL printed by Vite. The normal build writes `dist/`. To exercise the Pages asset prefix locally, build with `npm.cmd run build -- --base /pibm-data-merge/ --outDir work/pibm-data-merge` and serve `work/` over loopback HTTP. Open the app at `/pibm-data-merge/` under that server. This exercises paths for the A4 template, fonts, worker chunks, and WASM/model assets.
 
-The public site uses GitHub Pages and the **Deploy Placement PDF Studio to Pages** GitHub Actions workflow. It runs on pushes to `main` or a manual dispatch, installs dependencies with `npm ci`, supplies the Pages base path and Drive key to Vite, uploads `dist/`, and deploys the Pages artifact. GitHub Pages Source is set to GitHub Actions. After an authorized push, verify the workflow completed for the intended revision and smoke-test the hosted URL. A successful deploy does not prove a real workbook exported successfully. [Pages workflow runs](https://github.com/sumandebnath-prog/pibm-data-merge/actions/workflows/deploy-pages.yml)
+The public site uses GitHub Pages and the **Deploy Placement PDF Studio to Pages** GitHub Actions workflow. It runs on ordinary pushes to `main` or a manual dispatch, installs dependencies with `npm ci`, supplies the Pages base path and Drive key to Vite, uploads `dist/`, and deploys the Pages artifact. GitHub Pages Source is set to GitHub Actions. After an app push, verify the deployment completed for the intended revision and smoke-test the hosted URL. Documentation-only commits can use `[skip ci]` to retain the deployed app. Record hosted export evidence and the student PDF publication decision separately in the handoff. [Pages workflow runs](https://github.com/sumandebnath-prog/pibm-data-merge/actions/workflows/deploy-pages.yml)
 
 Use the checkout's existing authorized GitHub credentials. Verify the remote, branch, and staged paths before committing. If Windows reports dubious ownership, use `git -c safe.directory=<absolute-checkout-path>` for that checkout. Keep global Git settings and repository credentials under the operator's management. In managed sessions, privileged Git and network commands can require tool approval.
 
@@ -144,6 +152,7 @@ The repository has build scripts and documented smoke tests. Perform regression 
 | Exclusions and cutouts | Verify exclude, restore, and contiguous PDF page numbering. Use an approved opaque test photo and a transparent PNG. Confirm an unapproved cutout blocks final export and an existing transparent file follows the direct path. |
 | Previews and hosted assets | Open a flagged page, compare layout to the final PDF, close it, and select another. Smoke-test the Pages base path and PDF.js/MediaPipe loading when those features change. |
 | Drive success and failure | Use a mock for repeatable nested-folder, access, and download failures. When the owner authorizes real fixtures, exercise the actual hosted origin read-only. Record matching results independently from media delivery and PDF export. |
+| Reference comparison | Pair original and generated pages by worksheet provenance and approved exclusions. Compare rendered text, point sizes, wraps, portrait composition, and visible logo placement. Record identity or source data issues for manual verification before publication. |
 | Scale | Use unique portrait content for each student. Check PDF page count and order, workbook sheet/row provenance, manifest image hashes, and output text. Label the fixture size and whether image bytes were representative. |
 
 Use the [handoff](HANDOFF.md#verification-and-limits) for measured coverage. The archived 5,000-row synthetic export used small assets. Validate real-size performance and Drive delivery separately before making operational throughput commitments.
