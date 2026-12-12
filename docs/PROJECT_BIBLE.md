@@ -17,6 +17,8 @@ The legacy source contains a student roster embedded in `defaultCsvData`. **Load
 
 Studio is the active Git and deployment target. It imports the placement workbook directly, prepares and verifies the images, and generates the PDF in the browser. A CSV from the older tool is optional and can be useful when its columns meet the workbook contract below. The browser receives the published bundle from GitHub Pages. There is no app server or database in the Studio workflow. [Hosted Studio](https://sumandebnath-prog.github.io/pibm-data-merge/) · [GitHub repository](https://github.com/sumandebnath-prog/pibm-data-merge)
 
+The Studio masthead pairs the PIBM wordmark with the institute and tool names. The local [wordmark](../public/brand/pibm-wordmark.png) and [tab icon](../public/brand/pibm-icon.png) use only the wordmark artwork from the approved A4 master. The PDF renderer continues to use the complete placement template for exports.
+
 ## Designer workflow
 
 1. Open Studio in a desktop browser. Upload the workbook and check the imported sheets, skipped sheets, row count, and detected batches.
