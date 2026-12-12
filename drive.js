@@ -1,3 +1,5 @@
+import { sha256 } from './sha256.js'
+
 const folderMime = 'application/vnd.google-apps.folder'
 const driveApi = 'https://www.googleapis.com/drive/v3/'
 const driveMediaApi = 'https://www.googleapis.com/download/drive/v3/'
@@ -18,25 +20,35 @@ async function driveRequest(path, resource, binary = false) {
   const url = new URL(path, binary ? driveMediaApi : driveApi)
   const headers = { 'X-Goog-Api-Key': apiKey }
   if (resource?.resourceKey) headers['X-Goog-Drive-Resource-Keys'] = resource.id + '/' + resource.resourceKey
-  const request = () => fetch(url, { headers, cache: 'no-store', credentials: 'omit' })
+  const useQueryKey = () => {
+    delete headers['X-Goog-Api-Key']
+    url.searchParams.set('key', apiKey)
+  }
+  // Public media without a resource key can use a simple GET without a CORS preflight.
+  if (binary && !resource?.resourceKey) useQueryKey()
   for (let attempt = 0; attempt < 5; attempt++) {
     let response
     try {
-      response = await request().catch((error) => {
-        // A failed browser preflight looks like a network error. Public media without a resource key can retry without custom headers.
-        if (!(error instanceof TypeError) || !binary || resource?.resourceKey || url.searchParams.has('key')) throw error
-        delete headers['X-Goog-Api-Key']
-        url.searchParams.set('key', apiKey)
-        return request()
-      })
+      response = await fetch(url, { headers, cache: 'no-store', credentials: 'omit' })
     } catch (error) {
       if (!(error instanceof TypeError)) throw error
-      throw new Error(binary
+      if (attempt === 4) throw new Error(binary
         ? 'Drive listed this image, but the browser could not download it. Check download access or use a local folder.'
         : 'The browser could not reach Google Drive. Check the connection and folder link.')
+      if (!resource?.resourceKey) useQueryKey()
     }
-    if (response.ok) return binary ? response.blob() : response.json()
-    const detail = await response.json().catch(() => ({}))
+    if (response?.ok) {
+      if (binary) {
+        // A reset can happen after the headers arrive while the browser is reading the body.
+        try { return await response.blob() } catch (error) {
+          if (!(error instanceof TypeError) || attempt === 4) throw error
+          response = undefined
+        }
+      } else {
+        return response.json()
+      }
+    }
+    const detail = await response?.json().catch(() => ({})) ?? {}
     const reason = detail.error?.details?.find((entry) => entry.reason)?.reason
       ?? detail.error?.errors?.[0]?.reason
     if (reason === 'API_KEY_HTTP_REFERRER_BLOCKED') {
@@ -45,9 +57,9 @@ async function driveRequest(path, resource, binary = false) {
     if (['API_KEY_INVALID', 'API_KEY_SERVICE_BLOCKED', 'SERVICE_DISABLED', 'accessNotConfigured'].includes(reason)) {
       throw new Error('Check the configured API key and enable Google Drive API in its Google Cloud project.')
     }
-    const temporary = response.status === 429 || response.status >= 500 || ['userRateLimitExceeded', 'rateLimitExceeded'].includes(reason)
+    const temporary = !response || response.status === 429 || response.status >= 500 || ['userRateLimitExceeded', 'rateLimitExceeded'].includes(reason)
     if (!temporary || attempt === 4) throw new Error('Drive returned ' + response.status + (reason ? ' (' + reason + ')' : '') + '. Check that the folder and files open and download in an incognito window.')
-    const retry = Number(response.headers.get('Retry-After')) || 0
+    const retry = Number(response?.headers.get('Retry-After')) || 0
     await new Promise((resolve) => setTimeout(resolve, Math.max(retry * 1000, 600 * 2 ** attempt + Math.random() * 300)))
   }
 }
@@ -70,7 +82,7 @@ export async function listDriveFolder(input) {
     do {
       const options = new URLSearchParams({
         q: "'" + parent.id + "' in parents and trashed = false",
-        pageSize: '100', fields: 'nextPageToken,incompleteSearch,files(id,name,mimeType,resourceKey,version,size,capabilities(canDownload))',
+        pageSize: '100', fields: 'nextPageToken,incompleteSearch,files(id,name,mimeType,resourceKey,version,size,sha256Checksum,capabilities(canDownload))',
         supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
       })
       if (pageToken) options.set('pageToken', pageToken)
@@ -87,11 +99,18 @@ export async function listDriveFolder(input) {
   return files
 }
 
-export async function readDriveFile(entry) {
+export async function readDriveFile(entry, byteLimit) {
   if (entry.capabilities?.canDownload === false) throw new Error('Google Drive disabled downloads for this asset.')
   const endpoint = 'files/' + entry.id
   const blob = await driveRequest(endpoint + '?alt=media&supportsAllDrives=true', entry, true)
-  const current = await driveRequest(endpoint + '?fields=version&supportsAllDrives=true', entry)
-  if (entry.version !== current.version) throw new Error('This Drive file changed after indexing. Re-run with a stable folder.')
-  return blob
+  if (blob.size > byteLimit) throw new Error('Image exceeds 30 MiB.')
+  const sourceHash = await sha256(await blob.arrayBuffer())
+  const expected = entry.sha256Checksum?.toLowerCase()
+  // A matching listed checksum proves the downloaded bytes match the indexed image.
+  // Older entries without a checksum keep the version check.
+  const unchanged = /^[a-f0-9]{64}$/.test(expected ?? '')
+    ? sourceHash === expected
+    : entry.version === (await driveRequest(endpoint + '?fields=version&supportsAllDrives=true', entry)).version
+  if (!unchanged) throw new Error('This Drive file changed after indexing. Re-run with a stable folder.')
+  return { blob, sourceHash }
 }

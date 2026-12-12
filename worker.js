@@ -2,7 +2,8 @@ import { parseWorkbook, key, studentRowId } from './workbook.js'
 import { listDriveFolder } from './drive.js'
 import { companyLogoReview, planCompanyLogos } from './logo-matching.js'
 import { MINIMUM_AUTOMATIC_CONFIDENCE, planPortraits } from './portrait-matching.js'
-import { preparePlacementPdf, previewMatchedPlacement, previewPlacementPage, savePlacementPdf, sha256 } from './render.js'
+import { preparePlacementPdf, previewMatchedPlacement, previewPlacementPage, savePlacementPdf } from './render.js'
+import { sha256 } from './sha256.js'
 
 let workbook
 let workbookHash

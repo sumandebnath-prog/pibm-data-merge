@@ -6,6 +6,7 @@ import fontkit from '@pdf-lib/fontkit'
 import { issue } from './portrait-matching.js'
 import { readDriveFile } from './drive.js'
 import { removeBackground } from './cutout.js'
+import { sha256 } from './sha256.js'
 import { drawPlacementText, loadPlacementFonts, planPlacementText } from './placement-type.js'
 import templateUrl from './output/pdf/placement-template.pdf?url'
 
@@ -15,11 +16,6 @@ const portraitFrame = { x: 299.055, y: 315.362, width: 239.528, height: 338.969 
 const logoFrame = { x: 56.693, y: 512.598, width: 234.331, height: 102.52 }
 const inputLimit = 30 * 1024 ** 2
 const documentAssetBudget = 320 * 1024 ** 2
-
-export function sha256(bytes) {
-  return crypto.subtle.digest('SHA-256', bytes).then((hash) =>
-    Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join(''))
-}
 
 function contain(page, image, frame, bottom) {
   const fitHeight = frame.height / image.height
@@ -57,11 +53,50 @@ function portraitBounds(context, width, height) {
   return { x0, x1, y0, y1, transparent, visible, hasAlpha }
 }
 
+async function encodePortrait(canvas) {
+  const { width, height } = canvas
+  const context = canvas.getContext('2d')
+  const pixels = context.getImageData(0, 0, width, height)
+  const { data } = pixels
+  const alpha = new Uint8Array(width * height)
+  for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3]
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x
+      if (!alpha[i]) {
+        // Give JPEG adjacent subject color instead of black at the edge of a cutout.
+        let neighbor = -1
+        if (x > 0 && alpha[i - 1]) neighbor = i - 1
+        else if (x + 1 < width && alpha[i + 1]) neighbor = i + 1
+        else if (y > 0 && alpha[i - width]) neighbor = i - width
+        else if (y + 1 < height && alpha[i + width]) neighbor = i + width
+        if (neighbor >= 0) data.set(data.subarray(neighbor * 4, neighbor * 4 + 3), i * 4)
+      }
+      data[i * 4 + 3] = 255
+    }
+  }
+  context.putImageData(pixels, 0, 0)
+  const jpeg = await canvas.convertToBlob({ type: 'image/jpeg', quality: .92 })
+  return { bytes: new Uint8Array(await jpeg.arrayBuffer()), alpha, width, height }
+}
+
+async function embedPortrait(document, { bytes, alpha, width, height }, reserve) {
+  const { context } = document
+  const mask = context.flateStream(alpha, {
+    Type: 'XObject', Subtype: 'Image', Width: width, Height: height, ColorSpace: 'DeviceGray', BitsPerComponent: 8,
+  })
+  reserve?.(bytes.length + mask.getContentsSize())
+  const image = await document.embedJpg(bytes)
+  await image.embed()
+  context.lookup(image.ref, PDFRawStream).dict.set(PDFName.of('SMask'), context.register(mask))
+  return image
+}
+
 async function prepareImage(asset, portrait) {
   if (Number(asset.size ?? asset.file?.size) > inputLimit) throw new Error('Image exceeds 30 MiB. Supply a smaller source image.')
-  const blob = asset.file ?? await readDriveFile(asset)
-  if (blob.size > inputLimit) throw new Error('Image exceeds 30 MiB.')
-  const sourceHash = await sha256(await blob.arrayBuffer())
+  const { blob, sourceHash } = asset.file
+    ? { blob: asset.file, sourceHash: await sha256(await asset.file.arrayBuffer()) }
+    : await readDriveFile(asset, inputLimit)
   const bitmap = await createImageBitmap(blob)
   try {
     if (bitmap.width * bitmap.height > 60_000_000) throw new Error('Image exceeds 60 megapixels.')
@@ -69,10 +104,8 @@ async function prepareImage(asset, portrait) {
     const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)))
     const context = canvas.getContext('2d', { willReadFrequently: portrait })
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-    let cropped = canvas
-    let pixelHash = ''
-    let backgroundRemoved = false
     if (portrait) {
+      let backgroundRemoved = false
       const total = canvas.width * canvas.height
       let bounds = portraitBounds(context, canvas.width, canvas.height)
       if (!bounds.hasAlpha) {
@@ -87,15 +120,19 @@ async function prepareImage(asset, portrait) {
       if (visible < total * .02 || x1 <= x0 || y1 <= y0) {
         throw new Error('The portrait has too little visible content. Replace the source photo.')
       }
-      cropped = new OffscreenCanvas(x1 - x0 + 1, y1 - y0 + 1)
-      cropped.getContext('2d').drawImage(canvas, x0, y0, cropped.width, cropped.height, 0, 0, cropped.width, cropped.height)
+      const cropped = new OffscreenCanvas(x1 - x0 + 1, y1 - y0 + 1)
+      cropped.getContext('2d', { willReadFrequently: true }).drawImage(canvas, x0, y0, cropped.width, cropped.height, 0, 0, cropped.width, cropped.height)
       const canonical = new OffscreenCanvas(128, 128)
       const ctx = canonical.getContext('2d', { willReadFrequently: true })
       ctx.drawImage(cropped, 0, 0, 128, 128)
-      pixelHash = await sha256(ctx.getImageData(0, 0, 128, 128).data)
+      const pixelHash = await sha256(ctx.getImageData(0, 0, 128, 128).data)
+      const cutoutSha256 = backgroundRemoved
+        ? await sha256(await (await cropped.convertToBlob({ type: 'image/png' })).arrayBuffer())
+        : undefined
+      return { ...await encodePortrait(cropped), sourceHash, pixelHash, backgroundRemoved, cutoutSha256 }
     }
-    const prepared = await cropped.convertToBlob({ type: 'image/png' })
-    return { bytes: new Uint8Array(await prepared.arrayBuffer()), sourceHash, pixelHash, backgroundRemoved }
+    const prepared = await canvas.convertToBlob({ type: 'image/png' })
+    return { bytes: new Uint8Array(await prepared.arrayBuffer()), sourceHash }
   } finally {
     bitmap.close()
   }
@@ -160,7 +197,7 @@ export async function previewMatchedPlacement({ row, portrait, logoSelection, da
       logoImage = await document.embedPng(prepared.bytes)
     } catch (error) { issues.push(issue(row, 'Logo ' + logo.path + ': ' + error.message)) }
   }
-  await drawPlacementPage(design, fits, await document.embedPng(photo.bytes), logoImage)
+  await drawPlacementPage(design, fits, await embedPortrait(document, photo), logoImage)
   await finalizeCffFonts(design)
   return { pdf: await document.save(), notices: issues.map(({ message }) => message) }
 }
@@ -184,8 +221,8 @@ export async function preparePlacementPdf({ rows, portraits, logos, date, workbo
   const templateHash = await sha256(templateBytes)
   let assetBytesUsed = 0
   const reserve = (bytes) => {
-    assetBytesUsed += bytes.length
-    if (assetBytesUsed > documentAssetBudget) throw new Error('The prepared images exceed the 320 MiB prototype budget. Reduce source resolution or use the production chunked renderer.')
+    assetBytesUsed += bytes
+    if (assetBytesUsed > documentAssetBudget) throw new Error('This export exceeds Studio’s 320 MiB prepared-image limit. Build a smaller selection.')
   }
   let lastProgress = -Infinity
   for (const [index, plan] of planned.entries()) {
@@ -213,7 +250,7 @@ export async function preparePlacementPdf({ rows, portraits, logos, date, workbo
     if (!logoResult) {
       try {
         const prepared = await prepareImage(logo, false)
-        reserve(prepared.bytes)
+        reserve(prepared.bytes.length)
         logoResult = { image: await document.embedPng(prepared.bytes), hash: prepared.sourceHash }
       } catch (error) {
         logoResult = { error: error.message }
@@ -222,14 +259,13 @@ export async function preparePlacementPdf({ rows, portraits, logos, date, workbo
       cachedLogos.set(logo, logoResult)
     }
     if (logoResult.error) continue
-    reserve(photo.bytes)
-    await drawPlacementPage(design, fits, await document.embedPng(photo.bytes), logoResult.image)
+    await drawPlacementPage(design, fits, await embedPortrait(document, photo, reserve), logoResult.image)
     manifests.push({
       page: index + 1, sheet: row.sheet, row: row.row, studentId: row.roll || null, studentName: row.name, batch: row.batch,
       company: row.company, portrait: portrait.path, portraitHash: photo.sourceHash, logo: logo.path, logoHash: logoResult.hash, logoMatch,
       portraitMatch: match, portraitMatchConfidence: confidence, portraitMatchReason: reason,
       portraitBackground: photo.backgroundRemoved ? 'removed' : 'original transparency',
-      cutoutSha256: photo.backgroundRemoved ? await sha256(photo.bytes) : undefined,
+      cutoutSha256: photo.cutoutSha256,
       renderedFields: Object.fromEntries(fits.map(([name, fitted]) => [name, fitted.lines.join(' ')])),
       renderedTypography: Object.fromEntries(fits.map(([name, { font, size, lines, horizontalScale }]) =>
         [name, { font, size, lines, horizontalScale }])),

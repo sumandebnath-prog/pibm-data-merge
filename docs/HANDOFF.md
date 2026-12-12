@@ -12,14 +12,14 @@ Updated 12 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_B
 | PDF typography | Studio bundles five Geologica weights and TeX Gyre Adventor Bold. The open faces match the reference's typographic roles, and the renderer keeps the original frames, default sizes, and the cutoff superscript. The 354-row demo passed the typography check using these fonts. |
 | Matching | The supplied demo contains 354 rows. All 330 prior portrait assignments were preserved and 18 formerly blocked rows became automatic matches, including 11 reordered complete names. The latest live read-only check showed 65 soft flags in total and 6 hard portrait flags, each with a specific suggested file. The test demo's 44 companies match a logo, including JFIF assets and known brand variations. |
 | Review | Soft portrait matches and company logo aliases can be inspected in the browser. Green means auto-selected, red means manual action, and neutral covers choices awaiting a rebuild and exclusions. The manifest lists the students deliberately omitted from a build. |
-| Real demo export | The corrected media endpoint returned valid PNG signatures for all 348 automatically matched portraits. The live release exported a three-page PDF and manifest using three real portraits that failed on the baseline. Validated the workbook hash, sheet and row provenance, rendered student names, and portrait and logo hashes. The six unresolved portrait choices and full real demo export remain open. |
+| Real demo export | The owner chose five ambiguous portraits and approved excluding one row with a duplicate assignment. The previous hosted build reported 162 Drive errors in the 353-page run. A separate report showed that another full job reached the 320 MiB prepared-image limit. The fixes passed local verification and need the updated hosted demo run. |
 | Legacy HTML | The parent workspace has the separate Adobe InDesign path-export tool. The inspected file initializes saved settings and includes a built-in roster loaded by an explicit button. The HTML contains student data and belongs in the local workspace. The documentation task inspected its code and export options. A fresh legacy browser or 12,000-row legacy export verification remains pending. |
 
 The Windows workspace has a local-only fixture note in its parent directory. Agents using another checkout can use synthetic data or request approved representative inputs from the owner. Treat all supplied demo sources as read-only. Keep actual student names, Drive folder links, file inventories, and generated PDFs outside this public repository.
 
 ## Next verification or work
 
-1. **Real full-PDF smoke test.** Resolve or explicitly exclude the six flagged rows for the test session, review any generated cutouts, and download the PDF and manifest. Compare the page count with the included rows and check the placement text and image selections for a sample. Record matching and full export separately.
+1. **Real full-PDF smoke test.** Verify the updated build can export 353 approved pages on the hosted app. Review any generated cutouts and check the PDF and manifest against workbook order, the deliberate exclusion, rendered text, and original image hashes.
 2. **Representative capacity test.** Record input file sizes and peak browser memory on the designer workstation with real-size images. The 5,000-row benchmark established correctness for small synthetic inputs. Future throughput work can explore bounded rendering, resumable checkpoints, and perceptual duplicate review after measurement.
 
 ## Verification and limits
@@ -37,6 +37,10 @@ The Windows workspace has a local-only fixture note in its parent directory. Age
 ## Task log
 
 Newest entries go first. Add the date and requested outcome, the applicable revision or files, the evidence, and any follow-up. Keep earlier context in Git history and the milestones below.
+
+### 12 December 2026 · Fix prepared-image size and retry the live demo
+
+The owner approved 353 pages after two rows claimed the same portrait and the exact match took precedence. In the prior browser build, 350 media requests reached HTTP 200 and the job reported 162 Drive errors, mostly during repeated version checks. The updated adapter verifies the listed SHA-256 checksum when available and keeps the version check for other files. Studio embeds portrait colors as JPEG with a lossless alpha mask and keeps logos as PNG. The existing 320 MiB guard applies to the smaller prepared assets. The Pages-prefix production build and five focused Drive checks passed. A synthetic Chrome export preserved the portrait's prepared dimensions and every alpha sample. The logo stayed lossless, and the PDF text and manifest source hashes matched. The updated hosted export remains to be verified.
 
 ### 12 December 2026 · Publish the open-font release handoff
 

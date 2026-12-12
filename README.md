@@ -21,6 +21,8 @@ Open the loopback URL printed by Vite in desktop Chrome or Edge. Run `npm.cmd ru
 4. Select **Check and build PDF**. Under **Similar photo names to review**, each row shows its auto-selected photo. Use **Preview on template** to inspect it. If the full build has blocking issues, the same button shows a one-page draft with any unavailable logo or text left blank. If you choose a different file or resolve an ambiguous match, run the check again. For new cutouts, review each placement page, choose **Approve cutout**, then choose **Export reviewed PDF**.
 5. Use **Exclude from PDF** on a flagged student to omit that student's page from this build. Use **Restore student** under **Excluded from this PDF** to include them again, then rebuild. The manifest lists the deliberately excluded rows.
 
+Studio embeds portrait colors as high-quality JPEG and keeps cutout transparency and logos lossless. If an export still reaches the 320 MiB prepared-image limit, build smaller selections.
+
 ## Template and workbook
 
 The [blank A4 master](output/pdf/placement-template.pdf) keeps the institutional branding, fixed labels, and original page artwork. The sample student, portrait, company logo, batch line, and cutoff were removed. Studio bundles five Geologica weights for variable text and TeX Gyre Adventor Bold for the package figure. These open fonts were selected by comparing glyph shapes and widths with the original Alfabet and ITC Avant Garde. The files are loaded automatically from Studio. [Font sources and licenses](public/fonts/placement/NOTICE.txt)
@@ -91,7 +93,7 @@ Sources [MediaPipe Image Segmenter](https://developers.google.com/edge/mediapipe
 1. Confirm the name and filename conventions and approved logo catalog. Check real samples with permission. Approve the original design, fonts, cropping, and minimum type sizes with the design team.
 2. Validate the public Drive key and approved test folders against the hosted origin. Exercise inaccessible folders, restricted downloads, quota throttling, and a file changing midway through a job. Add durable local checkpoints.
 3. Calibrate the local mask review on an approved sample of real portraits and add perceptual duplicate candidates. Keep identification decisions attached to an exact row and asset ID, with approvals in the manifest.
-4. Add a memory-bounded production renderer. Checkpoint page chunks on disk and assemble a single final PDF on the team workstation. This prototype holds the PDF object graph in memory and caps prepared images at 320 MiB. Five thousand images averaging 100 KB already total roughly 500 MB before PDF overhead. Measure actual file sizes and workstation performance.
+4. Add a memory-bounded production renderer. Checkpoint page chunks on disk and assemble a single final PDF on the team workstation. Studio holds the PDF object graph in memory and caps prepared images at 320 MiB. Five thousand images averaging 100 KB already total roughly 500 MB before PDF overhead. Measure actual file sizes and workstation performance.
 5. Reopen the final PDF independently. Verify count, page order, text and image placement against the manifest. Render representative pages for each batch and every minimum-size text case. Exercise 100, 1,000 and 5,000 records on real-sized inputs, plus cancellation, disk-full, source changes, and restart.
 
 ## Prototype verification
