@@ -4,7 +4,7 @@ Planned 12 December 2026 from `774deb8` · Release reviewed 13 December 2026
 
 ## Release status
 
-The tested proofreading code is included in `main`. The existing Supabase Free project serves API v3 and accepts the live Pages origin. The Pages release switch is pending the owner-authenticated synthetic run. Hosted sign-in, actual file deletion, and guest access from the live URL remain acceptance checks. [Current handoff](HANDOFF.md#current-state)
+The tested proofreading code is included in `main`. GitHub Pages exposes the workspace and the existing Supabase Free project serves API v3. Live Chrome opened owner sign-in and exercised the HTTPS guest route with an invalid link. The owner-authenticated run with valid guest invitations, same-link republication, and actual file deletion remains an acceptance check. [Current handoff](HANDOFF.md#current-state)
 
 ## Decision and feasibility
 

@@ -6,8 +6,8 @@ Updated 14 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_B
 
 | Area | State |
 | --- | --- |
-| Application release | GitHub Pages deployed `9b3b972` from `main` on 14 December 2026. Live Chrome opened Studio and confirmed proofreading remains gated. A two-page live export and matching manifest were verified on `671d825`. The earlier full real-data export used `7cbea58`. [Current deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49226787300) |
-| Published app | GitHub Pages serves the default PDF generation workflow. Node 24 builds it with `VITE_GOOGLE_DRIVE_API_KEY`. Proofreading requires the Pages release variable and a verified Supabase v3 deployment. The release variable is currently unset. [Open Studio](https://sumandebnath-prog.github.io/pibm-data-merge/) |
+| Application release | GitHub Pages deployed `0dec1a4` from `main` on 14 December 2026. Live Chrome exported a synthetic two-page PDF and verified its manifest. The earlier full real-data export used `7cbea58`. [Current deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49231929885) |
+| Published app | GitHub Pages serves PDF generation and the proofreading workspace. The release variable is enabled and the browser configuration references the existing Supabase Free project. [Open Studio](https://sumandebnath-prog.github.io/pibm-data-merge/) · [Open proofreading](https://sumandebnath-prog.github.io/pibm-data-merge/?proofreading=1) |
 | Branding | The Studio header and favicon use the PIBM wordmark from the approved A4 master. The tested build displays the full institute name and uses the blue and gold identity. The PDF export uses the original approved master. |
 | PDF typography | Studio bundles five Geologica weights and TeX Gyre Adventor Bold. The open faces match the reference's typographic roles, and the renderer keeps the original frames, default sizes, and the cutoff superscript. The 354-row demo passed the typography check using these fonts. |
 | Portrait placement | The hosted renderer fills the 338.969 pt reference frame height and clips side overflow. All 353 corrected demo frames were checked. The previous export had a median portrait height of 249.5 pt. |
@@ -16,7 +16,7 @@ Updated 14 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_B
 | Real demo export | On `7cbea58`, verified 353 PDF pages and 353 manifest entries from the 354-row workbook. The owner approved five portrait selections and one exclusion for a duplicate assignment. All 353 media requests returned HTTP 200. The PDF was 88.2 MiB. The workbook and both source folders were kept read-only. [Earlier deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/48973150373) |
 | Reference comparison | The full-batch audit flagged 270 paired pages for page-specific differences. The most visible layout exceptions include undersized company logos. Review layout differences against the intended reference fidelity. |
 | Student PDF publication | Hold the current export until two differing portraits and one placeholder college value are verified against the authoritative records and checked in a fresh export. The private report contains the exact PDF pages, worksheet rows, and comparison images. |
-| Proofreading and editing | The Supabase Free project now serves API v3 and accepts the live Pages origin. Its single confirmed owner account is registered. Local Chrome and PostgreSQL verified both guest roles, offline recovery, corrections, revised publishing, and both completion routes for a 353-page, 89.8 MiB synthetic export. An owner-authenticated hosted test is pending before the Pages flag is enabled. [Implementation plan](PROOFREADING_IMPLEMENTATION_PLAN.md) |
+| Proofreading and editing | The Supabase Free project serves API v3 and accepts the live Pages origin. Its single confirmed owner account is registered. Live Chrome verified the owner sign-in screen and guest rejection for an invalid link. Local Chrome and PostgreSQL verified the full flow for a 353-page, 89.8 MiB synthetic export. The signed-in live test with valid guest invites and actual storage cleanup remains open. [Implementation plan](PROOFREADING_IMPLEMENTATION_PLAN.md) |
 | Legacy HTML | The parent workspace has the separate Adobe InDesign path-export tool. The inspected file initializes saved settings and includes a built-in roster loaded by an explicit button. The HTML contains student data and belongs in the local workspace. The documentation task inspected its code and export options. A fresh legacy browser or 12,000-row legacy export verification remains pending. |
 
 The Windows workspace has a local-only fixture note in its parent directory. Agents using another checkout can use synthetic data or request approved representative inputs from the owner. Treat all supplied demo sources as read-only. Keep actual student names, Drive folder links, file inventories, and generated PDFs outside this public repository.
@@ -26,7 +26,7 @@ The Windows workspace has a local-only fixture note in its parent directory. Age
 1. **Publication hold.** Confirm the two portraits and the placeholder college value against authoritative records. Re-export and verify the affected pages and their manifest entries. Preserve the approved exclusion unless its distinct portrait is supplied and the owner approves inclusion.
 2. **Reference layout exceptions.** If close visual parity is required, review the largest logo sizing differences first, then review text wrapping and baseline differences. The reference PDF includes manual layout choices that differ from the dynamic fitter.
 3. **Representative capacity test.** The 353-page demo establishes one real-size run. Record peak memory for larger batches on the designer workstation. The existing 5,000-row benchmark used small synthetic inputs.
-4. **Hosted proofreading rollout.** Use the registered owner's temporary sign-in to verify both completion paths and actual working-file cleanup on API v3. Enable the configured Pages build after the hosted run and check the guest route on the deployed HTTPS frontend. [Pilot test setup](../README.md#local-setup-for-the-proofreading-pilot) · [Pages setup](../README.md#enable-proofreading-on-github-pages)
+4. **Live proofreading acceptance.** Use the registered Studio owner account on the live site. Exercise valid proofreading and editing invitations, publish a corrected revision, and verify both completion paths and actual working-file cleanup with synthetic files. [Live proofreading](https://sumandebnath-prog.github.io/pibm-data-merge/?proofreading=1) · [Pages setup](../README.md#enable-proofreading-on-github-pages)
 
 ## Verification and limits
 
@@ -46,6 +46,10 @@ The Windows workspace has a local-only fixture note in its parent directory. Age
 ## Task log
 
 Newest entries go first. Add the date and requested outcome, the applicable revision or files, the evidence, and any follow-up. Keep earlier context in Git history and the milestones below.
+
+### 14 December 2026 · Enable proofreading on the live site
+
+Enabled the Pages release variable at the owner's request to check directly on the live site. API v3 passed the Pages-origin and guest authorization checks. The first deploy attempt could not see its uploaded artifact. A retry succeeded after GitHub made the artifact available. Live Chrome exported a synthetic two-page PDF, verified the workbook and PDF hashes in its manifest, opened the owner sign-in screen through **Share for proofreading**, and saw HTTP 403 for an invalid guest link without a sign-in prompt. The previous local owner sign-in window ended without starting a test. The signed-in publishing and storage cleanup scenarios remain open on the live site. [Deployment run](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49231929885)
 
 ### 14 December 2026 · Deploy Supabase proofreading API v3
 

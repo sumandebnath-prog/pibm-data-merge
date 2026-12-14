@@ -29,7 +29,7 @@ Studio embeds portrait colors as high-quality JPEG and keeps cutout transparency
 
 ### Local setup for the proofreading pilot
 
-The default GitHub Pages deployment runs Studio's PDF generation workflow. To enable proofreading in a local or separate pilot frontend, add these settings to the Git-ignored `.env.local`. Use the Project URL and the browser publishable key from the Supabase project's Connect dialog or API Keys settings. Restart Vite after editing the file.
+On the live site, choose **Proofreading tasks** or **Share for proofreading** after exporting a PDF. The registered owner signs in with the Studio owner account. Reviewers open their invitation links directly. For local development, add these settings to the Git-ignored `.env.local`. Use the Project URL and the browser publishable key from the Supabase project's Connect dialog or API Keys settings. Restart Vite after editing the file. [Live proofreading workspace](https://sumandebnath-prog.github.io/pibm-data-merge/?proofreading=1)
 
 ```dotenv
 VITE_SUPABASE_URL=
