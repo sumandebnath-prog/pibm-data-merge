@@ -4,7 +4,7 @@ Planned 12 December 2026 from `774deb8` · Release reviewed 13 December 2026
 
 ## Release status
 
-The tested proofreading code is included in the `main` release. The GitHub Pages build runs ordinary Studio generation with the Drive configuration. Proofreading remains an opt-in Supabase Free pilot. The hosted project serves API v2, while the source includes the locally tested v3 revision flow. Hosted sign-in, actual file deletion, and a guest on another device remain acceptance checks. [Current handoff](HANDOFF.md#current-state)
+The tested proofreading code is included in `main`. The Pages workflow can include the browser configuration after checking API v3 and the live origin. Proofreading uses the existing Supabase Free project, which serves API v2 pending the hosted rollout. Hosted sign-in, actual file deletion, and guest access from the live URL remain acceptance checks. [Current handoff](HANDOFF.md#current-state)
 
 ## Decision and feasibility
 
@@ -154,7 +154,7 @@ Stop at the relevant gate if the first-page viewer needs most of the file, the F
 
 ### Pilot deployment and owner acceptance
 
-1. Build the pilot frontend locally or on a separate HTTPS origin for cross-device reviewers. Configure it for the dedicated Supabase Free project. The GitHub Pages workflow deploys the Studio frontend from `main` with the Drive key. Pilot schema, function, and allowed origins are deployed separately. [Deployment workflow](../.github/workflows/deploy-pages.yml) · [Pilot setup](../README.md#local-setup-for-the-proofreading-pilot)
+1. Use the local frontend for initial testing. Configure the live HTTPS frontend for the dedicated Supabase Free project when its hosted checks pass. GitHub Pages adds proofreading configuration when its release variable is enabled. The database schema, function, and allowed origins are configured in Supabase. [Deployment workflow](../.github/workflows/deploy-pages.yml) · [Pages setup](../README.md#enable-proofreading-on-github-pages)
 2. Keep source documents and artifacts in approved private locations or the selected private pilot storage. The public repositories and static releases contain source code, templates, and synthetic examples. Before real data enters the hosted pilot, confirm that the owner can use Supabase for this workbook, accepts sharing every sheet and column by bearer link, and approves the storage region and retention policy. Supabase lists a Mumbai region. Verify where the selected services and runtime handle data if the institute has a location requirement. [Supabase regions](https://supabase.com/docs/guides/platform/regions)
 3. Have the owner run two small tasks. In one, reviewers mark issues and hand off for manual editing. In the other, use the edit link to correct a portrait, long field, clipping issue, and batch set and have reviewers verify the corrected proof. Save the appropriate output and confirm each completion separately. Check that guests lose access, the working data is deleted, and the task list has one small row per completed task. Capture per-step findings, quota evidence, and owner acceptance in the handoff.
 4. Apply the additive revisions migration before deploying API v3 to the pilot. Run the same-link release and cleanup checks with synthetic data. Record the deployed app revision, pilot API version, export verification, and any separate decision to publish a student PDF. [Revisions migration](../supabase/migrations/20261212000300_proofreading_revisions.sql) · [Pilot verification](HANDOFF.md#next-verification-or-work)

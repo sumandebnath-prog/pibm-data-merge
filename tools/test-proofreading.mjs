@@ -17,11 +17,15 @@ const fakeSession = {
   expires_at: Math.floor(Date.now() / 1000) + 3600,
 }
 const hosted = process.env.PROOF_TEST_HOSTED === '1'
+const deployed = process.env.PROOF_TEST_BASE_URL ? new URL(process.env.PROOF_TEST_BASE_URL) : undefined
+assert.ok(!deployed || (hosted && deployed.protocol === 'https:' && !deployed.username && !deployed.password
+  && !deployed.search && !deployed.hash), 'Use an HTTPS Studio URL with hosted mode.')
 const testPort = hosted ? 5173 : Number(process.env.PROOF_TEST_PORT || 5174)
 const pages = Number(process.env.PROOF_TEST_PAGES || 2)
 assert.ok(Number.isInteger(pages) && pages >= 2 && pages <= 500)
 const fullSize = pages >= 100
-const base = 'http://127.0.0.1:' + testPort
+const base = deployed?.href.replace(/\/$/, '') ?? 'http://127.0.0.1:' + testPort
+const origin = new URL(base).origin
 const pretty = (step) => console.log(step)
 const db = hosted ? undefined : new PGlite()
 const stored = new Map()
@@ -302,10 +306,11 @@ try {
     const url = env.VITE_SUPABASE_URL
     const key = env.VITE_SUPABASE_PUBLISHABLE_KEY
     const api = await fetch(url + '/functions/v1/proofreading', {
-      method: 'OPTIONS', headers: { apikey: key, origin: base }, signal: AbortSignal.timeout(15000),
+      method: 'OPTIONS', headers: { apikey: key, origin }, signal: AbortSignal.timeout(15000),
     })
-    assert.equal(api.headers.get('access-control-allow-origin'), base)
+    assert.equal(api.headers.get('access-control-allow-origin'), origin)
     supportsHostedRevisions = api.headers.get('x-studio-proof-api') === '3'
+    if (deployed) assert.ok(supportsHostedRevisions, 'The deployed Studio smoke test requires proofreading API v3.')
     ownerSession = await waitForProofOwner({ url, key })
   } else {
     await db.exec(`
@@ -323,15 +328,18 @@ try {
   }
   const existing = hosted && await fetch(base + '/?proofreading=1', { signal: AbortSignal.timeout(5000) })
     .then((response) => response.ok).catch(() => false)
-  if (!existing) {
+  if (deployed) assert.ok(existing, 'The deployed Studio frontend is unavailable.')
+  else if (!existing) {
     vite = await createServer({ server: { port: testPort, strictPort: true, host: '127.0.0.1', watch: { ignored: ['**/work/**'] } } })
     await vite.listen()
   }
   browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true })
   const designer = await context()
-  if (hosted) await designer.addInitScript((session) => {
-    sessionStorage.setItem('studio-proof-owner', JSON.stringify(session))
-  }, ownerSession)
+  if (hosted) await designer.addInitScript(({ session, site }) => {
+    if (window === window.top && location.href.startsWith(site)) {
+      sessionStorage.setItem('studio-proof-owner', JSON.stringify(session))
+    }
+  }, { session: ownerSession, site: base + '/' })
   const tab = await designer.newPage()
   tab.setDefaultTimeout(20000)
   await createFixture(tab)

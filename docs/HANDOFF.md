@@ -1,13 +1,13 @@
 # PIBM Placement Data Merge handoff
 
-Updated 13 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_BIBLE.md) and [agent instructions](../AGENTS.md), then use this file to pick up the current state and the next check. Keep the table and task log current when closing a project task.
+Updated 14 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_BIBLE.md) and [agent instructions](../AGENTS.md), then use this file to pick up the current state and the next check. Keep the table and task log current when closing a project task.
 
 ## Current state
 
 | Area | State |
 | --- | --- |
 | Application release | GitHub Pages deployed `671d825` from `main` on 13 December 2026. A live Chrome test exported a two-page synthetic PDF and matching manifest. The full real-data export below was verified on the earlier `7cbea58` release. [Current deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49012024502) |
-| Published app | GitHub Pages serves the default PDF generation workflow. Node 24 builds it with `VITE_GOOGLE_DRIVE_API_KEY`. The optional proofreading pilot uses its own frontend configuration and backend deployment. [Open Studio](https://sumandebnath-prog.github.io/pibm-data-merge/) |
+| Published app | GitHub Pages serves the default PDF generation workflow. Node 24 builds it with `VITE_GOOGLE_DRIVE_API_KEY`. Proofreading requires the Pages release variable and a verified Supabase v3 deployment. The release variable is currently unset. [Open Studio](https://sumandebnath-prog.github.io/pibm-data-merge/) |
 | Branding | The Studio header and favicon use the PIBM wordmark from the approved A4 master. The tested build displays the full institute name and uses the blue and gold identity. The PDF export uses the original approved master. |
 | PDF typography | Studio bundles five Geologica weights and TeX Gyre Adventor Bold. The open faces match the reference's typographic roles, and the renderer keeps the original frames, default sizes, and the cutoff superscript. The 354-row demo passed the typography check using these fonts. |
 | Portrait placement | The hosted renderer fills the 338.969 pt reference frame height and clips side overflow. All 353 corrected demo frames were checked. The previous export had a median portrait height of 249.5 pt. |
@@ -26,7 +26,7 @@ The Windows workspace has a local-only fixture note in its parent directory. Age
 1. **Publication hold.** Confirm the two portraits and the placeholder college value against authoritative records. Re-export and verify the affected pages and their manifest entries. Preserve the approved exclusion unless its distinct portrait is supplied and the owner approves inclusion.
 2. **Reference layout exceptions.** If close visual parity is required, review the largest logo sizing differences first, then review text wrapping and baseline differences. The reference PDF includes manual layout choices that differ from the dynamic fitter.
 3. **Representative capacity test.** The 353-page demo establishes one real-size run. Record peak memory for larger batches on the designer workstation. The existing 5,000-row benchmark used small synthetic inputs.
-4. **Hosted proofreading pilot.** Use the registered owner's temporary local sign-in for the synthetic run. Apply the v3 migration and function to the private pilot, then verify same-link publishing and actual Supabase Storage cleanup. Verify guest access from a second computer on a separate HTTPS pilot frontend. [Pilot test setup](../README.md#local-setup-for-the-proofreading-pilot)
+4. **Hosted proofreading rollout.** Authorize administration of the existing Supabase project, apply the v3 migration and function, then use the registered owner's temporary sign-in to verify both completion paths and actual working-file cleanup. Allow the Pages origin, configure and enable the Pages build, and exercise guest links on the deployed HTTPS frontend. [Pilot test setup](../README.md#local-setup-for-the-proofreading-pilot) · [Pages setup](../README.md#enable-proofreading-on-github-pages)
 
 ## Verification and limits
 
@@ -46,6 +46,10 @@ The Windows workspace has a local-only fixture note in its parent directory. Age
 ## Task log
 
 Newest entries go first. Add the date and requested outcome, the applicable revision or files, the evidence, and any follow-up. Keep earlier context in Git history and the milestones below.
+
+### 14 December 2026 · Prepare live proofreading rollout
+
+Added the Pages release switch, a pre-deploy API and origin check, and HTTPS support in the hosted synthetic runner. Verified the Pages-prefix build and reran the local two-page proofreading regression. The deployment check accepted a matching v3 API and rejected a stale API, mismatched origin, closed guest route, and server-only key. The real project returned API v2 with HTTP 204 for the local origin and 403 for the Pages origin. Supabase administration needs authorization from the dashboard account that manages the existing project. Hosted owner and guest tests are pending. [Pages setup](../README.md#enable-proofreading-on-github-pages)
 
 ### 13 December 2026 · Push the proofreading source and documentation to main
 

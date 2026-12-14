@@ -38,9 +38,9 @@ VITE_SUPABASE_PUBLISHABLE_KEY=
 
 Keep the secret key, `service_role` key, database password, and any Supabase CLI access token out of `VITE_` variables. Pilot schema and server setup are tracked separately from these browser settings. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys) · [Proofreading implementation plan](docs/PROOFREADING_IMPLEMENTATION_PLAN.md)
 
-On a new Supabase Free pilot, apply [the base migration](supabase/migrations/20261212000100_proofreading.sql), [the editing migration](supabase/migrations/20261212000200_proofreading_edits.sql), and [the revisions migration](supabase/migrations/20261212000300_proofreading_revisions.sql) in order. Then deploy [the proofreading Edge Function](supabase/functions/proofreading/index.ts) using [its configuration](supabase/config.toml). An existing API v2 project needs the revisions migration before the function update. The function validates owner JWTs and guest leases, including on every file part. It accepts the default localhost Vite origin. To support reviewers on other computers, build a separate HTTPS frontend and include its exact origin in the server-only `PROOFREADING_ORIGINS` allowlist. [Supabase deployment](https://supabase.com/docs/guides/functions/deploy)
+On a new Supabase Free pilot, apply [the base migration](supabase/migrations/20261212000100_proofreading.sql), [the editing migration](supabase/migrations/20261212000200_proofreading_edits.sql), and [the revisions migration](supabase/migrations/20261212000300_proofreading_revisions.sql) in order. Then deploy [the proofreading Edge Function](supabase/functions/proofreading/index.ts) using [its configuration](supabase/config.toml). An existing API v2 project needs the revisions migration before the function update. The function validates owner JWTs and guest leases, including on every file part. It accepts the default localhost Vite origin. Include the live HTTPS frontend origin in the server-only `PROOFREADING_ORIGINS` allowlist so reviewers can use it from other computers. [Supabase deployment](https://supabase.com/docs/guides/functions/deploy)
 
-Create or select the pilot owner's Supabase Auth user and have the project administrator add its verified user ID to `studio_proof.owners`. The browser's **Proofreading tasks** page accepts that user's email/password. **Share for proofreading** uses the current Studio export, or the owner can provide a matching PDF, original Excel, and manifest from the tasks page. Always start with synthetic inputs. A localhost invitation works on this computer. A separate HTTPS preview is required for guests on other computers.
+Create or select the pilot owner's Supabase Auth user and have the project administrator add its verified user ID to `studio_proof.owners`. The browser's **Proofreading tasks** page accepts that user's email and password. **Share for proofreading** uses the current Studio export, or the owner can provide a matching PDF, original Excel, and manifest from the tasks page. Always start with synthetic inputs. A localhost invitation works on this computer. For other computers, generate invitations from the configured HTTPS frontend.
 
 The editor prepares replacement images on the reviewer's computer and stores the prepared image in private task storage. A generated portrait cutout is previewed before it can be applied. Use page numbers or ranges for a text batch. The app checks each selected page before saving the batch.
 
@@ -53,7 +53,14 @@ npm.cmd install --prefix work/proofreading-test-tools @electric-sql/pglite@0.6.3
 node tools/test-proofreading.mjs
 ```
 
-Set `PROOF_TEST_HOSTED=1` to run against the pilot project in `.env.local`. Keep the pilot free of active tasks. The test opens a one-time local sign-in page for the registered owner, then creates and completes two synthetic tasks using that temporary session. It requires API v3 and a matching local frontend to test republishing on Supabase.
+Set `PROOF_TEST_HOSTED=1` to run against the Supabase project in `.env.local`. Keep the project free of active tasks. The test opens a one-time local sign-in page for the registered owner, then creates and completes two synthetic tasks using that temporary session. It requires API v3 to test republishing on Supabase. To exercise the deployed frontend as well, set `PROOF_TEST_BASE_URL` to its HTTPS Studio URL.
+
+### Enable proofreading on GitHub Pages
+
+1. Apply the Supabase migrations, deploy API v3, and verify both synthetic task flows against that project. Keep the registered account as owner if it is the account that will operate the workspace. Reviewers use their links without signing in.
+2. Include the exact Pages origin in `PROOFREADING_ORIGINS`, such as `https://sumandebnath-prog.github.io`. Preserve the localhost origins if the owner still uses them for testing. An origin ends at the hostname and optional port.
+3. Add the project's `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` as GitHub Actions secrets. Set the repository variable `STUDIO_PROOFREADING_ENABLED` to `true` and run the Pages workflow. It checks the API version, Pages origin, and rejection of an invalid invitation before building the site.
+4. Verify owner sign-in and both guest links from the final HTTPS URL using synthetic files. Confirm completed tasks leave a history entry and remove their working files. Clear the repository variable and rerun Pages if you need to hide proofreading from that frontend.
 
 ## Before publishing a student PDF
 
