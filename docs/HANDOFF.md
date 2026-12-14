@@ -6,7 +6,7 @@ Updated 14 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_B
 
 | Area | State |
 | --- | --- |
-| Application release | GitHub Pages deployed `671d825` from `main` on 13 December 2026. A live Chrome test exported a two-page synthetic PDF and matching manifest. The full real-data export below was verified on the earlier `7cbea58` release. [Current deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49012024502) |
+| Application release | GitHub Pages deployed `9b3b972` from `main` on 14 December 2026. Live Chrome opened Studio and confirmed proofreading remains gated. A two-page live export and matching manifest were verified on `671d825`. The earlier full real-data export used `7cbea58`. [Current deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49226787300) |
 | Published app | GitHub Pages serves the default PDF generation workflow. Node 24 builds it with `VITE_GOOGLE_DRIVE_API_KEY`. Proofreading requires the Pages release variable and a verified Supabase v3 deployment. The release variable is currently unset. [Open Studio](https://sumandebnath-prog.github.io/pibm-data-merge/) |
 | Branding | The Studio header and favicon use the PIBM wordmark from the approved A4 master. The tested build displays the full institute name and uses the blue and gold identity. The PDF export uses the original approved master. |
 | PDF typography | Studio bundles five Geologica weights and TeX Gyre Adventor Bold. The open faces match the reference's typographic roles, and the renderer keeps the original frames, default sizes, and the cutoff superscript. The 354-row demo passed the typography check using these fonts. |
@@ -49,7 +49,7 @@ Newest entries go first. Add the date and requested outcome, the applicable revi
 
 ### 14 December 2026 · Prepare live proofreading rollout
 
-Added the Pages release switch, a pre-deploy API and origin check, and HTTPS support in the hosted synthetic runner. Verified the Pages-prefix build and reran the local two-page proofreading regression. The deployment check accepted a matching v3 API and rejected a stale API, mismatched origin, closed guest route, and server-only key. The real project returned API v2 with HTTP 204 for the local origin and 403 for the Pages origin. Supabase administration needs authorization from the dashboard account that manages the existing project. Hosted owner and guest tests are pending. [Pages setup](../README.md#enable-proofreading-on-github-pages)
+Added the Pages release switch, a pre-deploy API and origin check, and HTTPS support in the hosted synthetic runner. Verified the Pages-prefix build and reran the local two-page proofreading regression. The deployment check accepted a matching v3 API and rejected a stale API, mismatched origin, closed guest route, and server-only key. The real project returned API v2 with HTTP 204 for the local origin and 403 for the Pages origin. Configured the two browser settings in GitHub Actions and deployed `9b3b972` with the release variable unset. The current CLI identity received HTTP 403 from the existing Supabase project's management API. Dashboard authorization, the v3 migration and function update, and hosted owner and guest tests are pending. [Pages deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49226787300) · [Pages setup](../README.md#enable-proofreading-on-github-pages)
 
 ### 13 December 2026 · Push the proofreading source and documentation to main
 
