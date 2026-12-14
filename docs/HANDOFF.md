@@ -16,7 +16,7 @@ Updated 14 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_B
 | Real demo export | On `7cbea58`, verified 353 PDF pages and 353 manifest entries from the 354-row workbook. The owner approved five portrait selections and one exclusion for a duplicate assignment. All 353 media requests returned HTTP 200. The PDF was 88.2 MiB. The workbook and both source folders were kept read-only. [Earlier deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/48973150373) |
 | Reference comparison | The full-batch audit flagged 270 paired pages for page-specific differences. The most visible layout exceptions include undersized company logos. Review layout differences against the intended reference fidelity. |
 | Student PDF publication | Hold the current export until two differing portraits and one placeholder college value are verified against the authoritative records and checked in a fresh export. The private report contains the exact PDF pages, worksheet rows, and comparison images. |
-| Proofreading and editing | The source release includes the optional proofreading pilot and API v3 for owner-controlled publishing on existing links. Local Chrome and PostgreSQL verified both guest roles, offline recovery, corrections, revised publishing, and both completion routes for a 353-page, 89.8 MiB synthetic export. The separate Supabase Free pilot serves API v2. Hosted sign-in, real storage cleanup, and cross-device review remain open. [Implementation plan](PROOFREADING_IMPLEMENTATION_PLAN.md) |
+| Proofreading and editing | The Supabase Free project now serves API v3 and accepts the live Pages origin. Its single confirmed owner account is registered. Local Chrome and PostgreSQL verified both guest roles, offline recovery, corrections, revised publishing, and both completion routes for a 353-page, 89.8 MiB synthetic export. An owner-authenticated hosted test is pending before the Pages flag is enabled. [Implementation plan](PROOFREADING_IMPLEMENTATION_PLAN.md) |
 | Legacy HTML | The parent workspace has the separate Adobe InDesign path-export tool. The inspected file initializes saved settings and includes a built-in roster loaded by an explicit button. The HTML contains student data and belongs in the local workspace. The documentation task inspected its code and export options. A fresh legacy browser or 12,000-row legacy export verification remains pending. |
 
 The Windows workspace has a local-only fixture note in its parent directory. Agents using another checkout can use synthetic data or request approved representative inputs from the owner. Treat all supplied demo sources as read-only. Keep actual student names, Drive folder links, file inventories, and generated PDFs outside this public repository.
@@ -26,7 +26,7 @@ The Windows workspace has a local-only fixture note in its parent directory. Age
 1. **Publication hold.** Confirm the two portraits and the placeholder college value against authoritative records. Re-export and verify the affected pages and their manifest entries. Preserve the approved exclusion unless its distinct portrait is supplied and the owner approves inclusion.
 2. **Reference layout exceptions.** If close visual parity is required, review the largest logo sizing differences first, then review text wrapping and baseline differences. The reference PDF includes manual layout choices that differ from the dynamic fitter.
 3. **Representative capacity test.** The 353-page demo establishes one real-size run. Record peak memory for larger batches on the designer workstation. The existing 5,000-row benchmark used small synthetic inputs.
-4. **Hosted proofreading rollout.** Authorize administration of the existing Supabase project, apply the v3 migration and function, then use the registered owner's temporary sign-in to verify both completion paths and actual working-file cleanup. Allow the Pages origin, configure and enable the Pages build, and exercise guest links on the deployed HTTPS frontend. [Pilot test setup](../README.md#local-setup-for-the-proofreading-pilot) · [Pages setup](../README.md#enable-proofreading-on-github-pages)
+4. **Hosted proofreading rollout.** Use the registered owner's temporary sign-in to verify both completion paths and actual working-file cleanup on API v3. Enable the configured Pages build after the hosted run and check the guest route on the deployed HTTPS frontend. [Pilot test setup](../README.md#local-setup-for-the-proofreading-pilot) · [Pages setup](../README.md#enable-proofreading-on-github-pages)
 
 ## Verification and limits
 
@@ -46,6 +46,10 @@ The Windows workspace has a local-only fixture note in its parent directory. Age
 ## Task log
 
 Newest entries go first. Add the date and requested outcome, the applicable revision or files, the evidence, and any follow-up. Keep earlier context in Git history and the milestones below.
+
+### 14 December 2026 · Deploy Supabase proofreading API v3
+
+Used the approved Supabase CLI login to apply the additive revisions migration and deploy the proofreading function to the existing Free project. Confirmed the revision RPC is executable by the service role and denied to anonymous callers. Verified the private bucket, one confirmed owner, an empty working set, and an allowed Pages origin. The service preserved localhost access and rejected an unapproved origin and an invalid invitation. The Pages release variable stays unset pending the owner-authenticated synthetic run. [Pages setup](../README.md#enable-proofreading-on-github-pages)
 
 ### 14 December 2026 · Prepare live proofreading rollout
 
