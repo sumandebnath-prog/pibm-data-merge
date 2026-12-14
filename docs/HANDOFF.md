@@ -47,6 +47,10 @@ The Windows workspace has a local-only fixture note in its parent directory. Age
 
 Newest entries go first. Add the date and requested outcome, the applicable revision or files, the evidence, and any follow-up. Keep earlier context in Git history and the milestones below.
 
+### 14 December 2026 · Fix worksheet scan-range false positives
+
+Reproduced the reported blocking issue on the previous parser with a two-row synthetic workbook whose reported range covered the whole worksheet. Both PDF generation and the proofreading viewer now use cells with values or formulas to determine the range. Confirmed that formatting-only cells and whitespace at the worksheet edge do not cause the block. Actual distant values still trigger a message with the populated range. Verified shifted headers, original source row numbers, blank rows between records, zero values, and XLS input. The Pages-prefix build and the local Chrome proofreading regression passed with the oversized range fixture. The supplied screenshots were sufficient to reproduce the failure mode with synthetic data. The pictured workbook itself was unavailable for verification.
+
 ### 14 December 2026 · Enable proofreading on the live site
 
 Enabled the Pages release variable at the owner's request to check directly on the live site. API v3 passed the Pages-origin and guest authorization checks. The first deploy attempt could not see its uploaded artifact. A retry succeeded after GitHub made the artifact available. Live Chrome exported a synthetic two-page PDF, verified the workbook and PDF hashes in its manifest, opened the owner sign-in screen through **Share for proofreading**, and saw HTTP 403 for an invalid guest link without a sign-in prompt. The previous local owner sign-in window ended without starting a test. The signed-in publishing and storage cleanup scenarios remain open on the live site. [Deployment run](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49231929885)

@@ -56,7 +56,7 @@ The file input accepts `.xlsx`, `.xls`, and `.csv`. [workbook.js](../workbook.js
 | Student ID | `Roll No` is optional. Keep leading zeros as text. Duplicate roll numbers within the same batch are a validation error. |
 | Explicit image choice | `Photo File` and `Logo File` are optional overrides. Use an exact filename or a path relative to its selected source folder. Standard portrait matching works with student names and batch folders. |
 
-The parser takes formatted worksheet values and preserves sheet and row order. It scans the first 30 rows for usable headers, supports up to 128 columns from the used-range start, and reports an out-of-range sheet rather than silently truncating it. Sheets without recognized headers are reported as skipped. Blanks are skipped. The source workbook is capped at 5,000 populated student rows per run, before exclusions. A sheet name plus its original row number identifies a record through matching, review, and export.
+The parser takes formatted worksheet values and preserves sheet and row order. It measures worksheet bounds from cells with values or formulas and ignores trailing formatting, whitespace, and cached dimension metadata. It scans the first 30 rows of that area for usable headers, supports up to 128 columns from the first populated column, and reports the actual populated range if it exceeds the scan limits. Sheets without recognized headers are reported as skipped. Blanks are skipped. The source workbook is capped at 5,000 populated student rows per run, before exclusions. A sheet name plus its original row number identifies a record through matching, review, and export. The proofreading viewer uses the same cell bounds and keeps the original workbook bytes.
 
 ### Portrait matching
 

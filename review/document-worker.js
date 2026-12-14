@@ -1,6 +1,6 @@
 import { read, utils } from 'xlsx'
 import { PDFDocument, PDFHexString, PDFName, StandardFonts, rgb } from 'pdf-lib'
-import { parseWorkbook } from '../workbook.js'
+import { parseWorkbook, worksheetContentRange } from '../workbook.js'
 import { sha256 } from '../sha256.js'
 
 let book
@@ -27,8 +27,7 @@ function importWorkbook(bytes) {
   verifyWorkbookSize(bytes)
   const workbook = read(bytes, { type: 'array', cellFormula: true, cellStyles: true })
   const ranges = workbook.SheetNames.map((name, index) => {
-    const sheet = workbook.Sheets[name]
-    const range = sheet?.['!ref'] ? utils.decode_range(sheet['!ref']) : null
+    const range = worksheetContentRange(workbook.Sheets[name])
     return {
       name, hidden: Boolean(workbook.Workbook?.Sheets?.[index]?.Hidden),
       rows: range ? range.e.r + 1 : 0, columns: range ? range.e.c + 1 : 0,

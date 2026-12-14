@@ -6,7 +6,7 @@ import { PGlite } from '../work/proofreading-test-tools/node_modules/@electric-s
 import { chromium } from '../work/proofreading-test-tools/node_modules/playwright-core/index.mjs'
 import { createProofHandler } from '../supabase/functions/proofreading/service.js'
 import { PDFDocument } from 'pdf-lib'
-import { utils, write } from 'xlsx'
+import { CFB, utils, write } from 'xlsx'
 import { sha256 } from '../sha256.js'
 import { waitForProofOwner } from './proofreading-owner-session.mjs'
 
@@ -106,7 +106,15 @@ async function createFixture(page) {
   hiddenSheet['!cols'] = Array.from({ length: hiddenData.length }, (_, index) => ({ hidden: index === 25 }))
   utils.book_append_sheet(workbook, hiddenSheet, 'Hidden sample')
   workbook.Workbook = { Sheets: [{ Hidden: 0 }, { Hidden: 1 }] }
-  await writeFile(resolve(fixtures, 'test.xlsx'), write(workbook, { type: 'buffer', bookType: 'xlsx' }))
+  const archive = CFB.read(write(workbook, { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' })
+  const placementSheet = CFB.find(archive, 'sheet1.xml')
+  const xml = Buffer.from(placementSheet.content).toString('utf8')
+    .replace(/<dimension ref="[^"]+"/, '<dimension ref="A1:XFD1048576"')
+    .replace('</sheetData>', '<row r="1048576"><c r="XFC1048576" s="0"/>' +
+      '<c r="XFD1048576" t="inlineStr"><is><t xml:space="preserve"> </t></is></c></row></sheetData>')
+  placementSheet.content = Buffer.from(xml)
+  placementSheet.size = placementSheet.content.length
+  await writeFile(resolve(fixtures, 'test.xlsx'), CFB.write(archive, { fileType: 'zip', type: 'buffer' }))
   await page.goto(base + '/')
   for (const [name, color, folder, seed] of [
     ['Avery Test', '#266499', 'portraits'], ['Blair Test', '#ae5448', 'portraits'],

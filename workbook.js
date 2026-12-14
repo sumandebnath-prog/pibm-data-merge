@@ -24,6 +24,25 @@ export const studentNameKey = (value) => key(value).replace(/[\s_]+/gu, ' ').tri
 export const studentRowId = ({ sheet, row }) => JSON.stringify([sheet, row])
 export const displayText = (value) => clean(value).replace(/\s+/gu, ' ')
 
+export function worksheetContentRange(sheet) {
+  if (!sheet) return undefined
+  let range
+  for (const address of Object.keys(sheet)) {
+    if (address.startsWith('!')) continue
+    const cell = sheet[address]
+    if (!cell?.f && !clean(cell?.v)) continue
+    const { r, c } = utils.decode_cell(address)
+    if (!range) range = { s: { r, c }, e: { r, c } }
+    else {
+      range.s.r = Math.min(range.s.r, r)
+      range.s.c = Math.min(range.s.c, c)
+      range.e.r = Math.max(range.e.r, r)
+      range.e.c = Math.max(range.e.c, c)
+    }
+  }
+  return range
+}
+
 function batchRange(value) {
   const match = clean(value).match(/^(?:(?:batch|cohort)\s*[:#-]?\s*)?(\d{4}|\d{2})\s*[-—–/]\s*(\d{4}|\d{2})$/i)
   if (!match) return ''
@@ -51,11 +70,11 @@ export function parseWorkbook(bytes, defaultBatch) {
   const ids = new Map()
   for (const sheetName of book.SheetNames) {
     const sheet = book.Sheets[sheetName]
-    if (!sheet?.['!ref']) {
+    const range = worksheetContentRange(sheet)
+    if (!range) {
       ignoredSheets.push(sheetName)
       continue
     }
-    const range = utils.decode_range(sheet['!ref'])
     const scan = { s: range.s, e: { c: Math.min(range.e.c, range.s.c + 127), r: Math.min(range.e.r, range.s.r + 29) } }
     const options = { header: 1, raw: false, defval: '', blankrows: true }
     const headRows = utils.sheet_to_json(sheet, { ...options, range: scan })
@@ -80,7 +99,8 @@ export function parseWorkbook(bytes, defaultBatch) {
     const first = range.s.r + headerIndex + 1
     const last = Math.min(range.e.r, first + MAX_STUDENTS + 49)
     if (last < range.e.r || scan.e.c < range.e.c) {
-      issues.push({ sheet: sheetName, message: 'Worksheet exceeds the supported scan range. Remove trailing cells or split the workbook.' })
+      issues.push({ sheet: sheetName, message: 'Populated cells span ' + utils.encode_range(range) +
+        ', beyond the supported scan range. Move any stray data to another sheet or split the workbook.' })
     }
     if (first > last) continue
     const body = utils.sheet_to_json(sheet, {
