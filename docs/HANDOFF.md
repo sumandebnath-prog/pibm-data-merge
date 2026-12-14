@@ -6,7 +6,7 @@ Updated 14 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_B
 
 | Area | State |
 | --- | --- |
-| Application release | GitHub Pages deployed `0dec1a4` from `main` on 14 December 2026. Live Chrome exported a synthetic two-page PDF and verified its manifest. The earlier full real-data export used `7cbea58`. [Current deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49231929885) |
+| Application release | GitHub Pages deployed `9a8e367` from `main` on 14 December 2026. Live Chrome exported a synthetic two-page PDF from a workbook with oversized range metadata and verified its manifest. The earlier full real-data export used `7cbea58`. [Current deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49234250040) |
 | Published app | GitHub Pages serves PDF generation and the proofreading workspace. The release variable is enabled and the browser configuration references the existing Supabase Free project. [Open Studio](https://sumandebnath-prog.github.io/pibm-data-merge/) · [Open proofreading](https://sumandebnath-prog.github.io/pibm-data-merge/?proofreading=1) |
 | Branding | The Studio header and favicon use the PIBM wordmark from the approved A4 master. The tested build displays the full institute name and uses the blue and gold identity. The PDF export uses the original approved master. |
 | PDF typography | Studio bundles five Geologica weights and TeX Gyre Adventor Bold. The open faces match the reference's typographic roles, and the renderer keeps the original frames, default sizes, and the cutoff superscript. The 354-row demo passed the typography check using these fonts. |
@@ -50,6 +50,8 @@ Newest entries go first. Add the date and requested outcome, the applicable revi
 ### 14 December 2026 · Fix worksheet scan-range false positives
 
 Reproduced the reported blocking issue on the previous parser with a two-row synthetic workbook whose reported range covered the whole worksheet. Both PDF generation and the proofreading viewer now use cells with values or formulas to determine the range. Confirmed that formatting-only cells and whitespace at the worksheet edge do not cause the block. Actual distant values still trigger a message with the populated range. Verified shifted headers, original source row numbers, blank rows between records, zero values, and XLS input. The Pages-prefix build and the local Chrome proofreading regression passed with the oversized range fixture. The supplied screenshots were sufficient to reproduce the failure mode with synthetic data. The pictured workbook itself was unavailable for verification.
+
+Live Chrome used the same oversized fixture on `9a8e367` and downloaded both PDF pages and the manifest. Verified the workbook and PDF checksums and worksheet source rows. Confirmed that the proofreading owner entry point and guest authorization remained available. [Pages deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49234250040)
 
 ### 14 December 2026 · Enable proofreading on the live site
 
