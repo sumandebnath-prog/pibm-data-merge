@@ -6,7 +6,7 @@ Updated 15 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_B
 
 | Area | State |
 | --- | --- |
-| Application release | GitHub Pages deployed `9a8e367` from `main` on 14 December 2026. Live Chrome exported a synthetic two-page PDF from a workbook with oversized range metadata and verified its manifest. The earlier full real-data export used `7cbea58`. [Current deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49234250040) |
+| Application release | GitHub Pages deployed `bb7faba` from `main` on 15 December 2026. Live Chrome exported a synthetic two-page PDF, verified its manifest, and loaded the updated proofreading assets. The earlier full real-data export used `7cbea58`. [Current deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49484470694) |
 | Published app | GitHub Pages serves PDF generation and the proofreading workspace. The release variable is enabled and the browser configuration references the existing Supabase Free project. [Open Studio](https://sumandebnath-prog.github.io/pibm-data-merge/) · [Open proofreading](https://sumandebnath-prog.github.io/pibm-data-merge/?proofreading=1) |
 | Branding | The Studio header and favicon use the PIBM wordmark from the approved A4 master. The tested build displays the full institute name and uses the blue and gold identity. The PDF export uses the original approved master. |
 | PDF typography | Studio bundles five Geologica weights and TeX Gyre Adventor Bold. The open faces match the reference's typographic roles, and the renderer keeps the original frames, default sizes, and the cutoff superscript. The 354-row demo passed the typography check using these fonts. |
@@ -50,6 +50,8 @@ Newest entries go first. Add the date and requested outcome, the applicable revi
 ### 15 December 2026 · Fit the review page and place comments on the PDF
 
 Reworked the active review layout around a fitted PDF and a separate inspector for comments, Excel, corrections, and owner actions. Drawing opens a comment editor at the mark, and each saved mark has a numbered button and a corresponding page-list entry. Pending comments appear immediately after local save and stay visible during offline retry. The two-page Chrome regression checked desktop and narrow-screen fitting, six independent comments on one page, navigation between pages, draft recovery, both guest roles, revisions, corrected exports, and cleanup. The Pages-prefix production build passed. This change uses the existing note records, authorization, and Supabase API v3.
+
+The 353-page, 89.8 MiB synthetic regression also completed both output paths and confirmed that retrying a failed revision upload preserved the original proof until publication succeeded. Verified the new review assets on the live `bb7faba` release, a synthetic export with matching hashes and source rows, the owner entry point, and rejection of an invalid guest invitation. The signed-in live acceptance task remains separate. [Pages deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49484470694)
 
 ### 14 December 2026 · Fix worksheet scan-range false positives
 
