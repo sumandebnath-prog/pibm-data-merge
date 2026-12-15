@@ -142,6 +142,8 @@ API v3 adds published revisions to an active review. The owner publishes a PDF a
 
 If a collaborator saves first, the pending correction stays in IndexedDB. The workspace shows the most recent saved value alongside the pending one. The reviewer can explicitly apply it against that version or discard it. If another change arrives before submission, the server keeps requiring a new comparison.
 
+The proof viewer fits the available space by default and offers a width-fit mode for closer reading. The drawing overlay and numbered comment markers share the PDF's normalized coordinates in both modes. Each mark opens its own anchored comment editor. Saved comments reopen from the PDF or the page's comment list. Comments are marked pending until the journal syncs. The inspector keeps comments, workbook, corrections, and owner actions accessible while the PDF stays in place on desktop.
+
 ## Limits and test runbook
 
 | Limit | Consequence |

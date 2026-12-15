@@ -1,6 +1,6 @@
 # PIBM Placement Data Merge handoff
 
-Updated 14 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_BIBLE.md) and [agent instructions](../AGENTS.md), then use this file to pick up the current state and the next check. Keep the table and task log current when closing a project task.
+Updated 15 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_BIBLE.md) and [agent instructions](../AGENTS.md), then use this file to pick up the current state and the next check. Keep the table and task log current when closing a project task.
 
 ## Current state
 
@@ -46,6 +46,10 @@ The Windows workspace has a local-only fixture note in its parent directory. Age
 ## Task log
 
 Newest entries go first. Add the date and requested outcome, the applicable revision or files, the evidence, and any follow-up. Keep earlier context in Git history and the milestones below.
+
+### 15 December 2026 · Fit the review page and place comments on the PDF
+
+Reworked the active review layout around a fitted PDF and a separate inspector for comments, Excel, corrections, and owner actions. Drawing opens a comment editor at the mark, and each saved mark has a numbered button and a corresponding page-list entry. Pending comments appear immediately after local save and stay visible during offline retry. The two-page Chrome regression checked desktop and narrow-screen fitting, six independent comments on one page, navigation between pages, draft recovery, both guest roles, revisions, corrected exports, and cleanup. The Pages-prefix production build passed. This change uses the existing note records, authorization, and Supabase API v3.
 
 ### 14 December 2026 · Fix worksheet scan-range false positives
 

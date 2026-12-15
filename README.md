@@ -31,6 +31,8 @@ Studio embeds portrait colors as high-quality JPEG and keeps cutout transparency
 
 On the live site, choose **Proofreading tasks** or **Share for proofreading** after exporting a PDF. The registered owner signs in with the Studio owner account. Reviewers open their invitation links directly. For local development, add these settings to the Git-ignored `.env.local`. Use the Project URL and the browser publishable key from the Supabase project's Connect dialog or API Keys settings. Restart Vite after editing the file. [Live proofreading workspace](https://sumandebnath-prog.github.io/pibm-data-merge/?proofreading=1)
 
+In the review workspace, **Fit page** shows the whole PDF and **Fit width** enlarges it for closer reading. Click to place a pin or choose a mark tool and drag on the page. Write in the comment box that opens beside the mark and select **Save issue**. Repeat for each issue. Reopen a saved comment from its number on the PDF or from **Comments**. Use **Workbook** for the original Excel and **Corrections** for editing. The owner uses **Share task** to create links and finish the proof. Reviewers use **Send handoff** in the task bar when they are done.
+
 ```dotenv
 VITE_SUPABASE_URL=
 VITE_SUPABASE_PUBLISHABLE_KEY=

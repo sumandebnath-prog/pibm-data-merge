@@ -231,6 +231,7 @@ function workbookPane(run, sheets, getPage) {
       node('tr', {}, node('th', { scope: 'row' }, String(row + index + 1)),
         ...cells.map((cell) => node('td', { title: cell?.formula ? '=' + cell.formula : cell?.value }, String(cell?.value ?? ''))))))
     table.replaceChildren(node('table', {}, head, body))
+    table.scrollTo(0, 0)
     report(position, rows.length ? 'Rows ' + (row + 1) + '–' + (row + rows.length) + ' of ' + sheets[active].rows : 'This sheet is empty.')
   }
   const runUpdate = () => { void update().catch((error) => report(position, error.message)) }
@@ -299,6 +300,7 @@ let stopView = () => {}
 
 async function openReview(main, context, localFiles, claimed) {
   stopView()
+  main.classList.remove('proof-review-active')
   const run = documentWorker()
   const line = status()
   report(line, 'Opening the shared proof…')
@@ -320,9 +322,13 @@ async function openReview(main, context, localFiles, claimed) {
     }
     const manifest = JSON.parse(await (await getFile('manifest')).text())
     const sheets = await run('workbook', { bytes: new Uint8Array(await (await getFile('workbook')).arrayBuffer()) })
-    const layer = node('canvas', { class: 'proof-mark-layer', 'aria-hidden': 'true' })
+    const layer = node('canvas', { class: 'proof-mark-layer', 'aria-hidden': 'true', hidden: true })
     const baseView = node('div', { class: 'proof-base-page' })
-    const preview = node('div', { class: 'proof-page', 'aria-label': 'Placement PDF page' }, baseView, layer)
+    const markers = node('div', { class: 'proof-markers', hidden: true })
+    const preview = node('div', { class: 'proof-page', 'aria-label': 'Placement PDF page' }, baseView, layer, markers)
+    const pageScroll = node('div', { class: 'proof-page-scroll' }, preview)
+    const popover = node('section', { class: 'proof-comment-popover', 'aria-label': 'PDF comment', hidden: true })
+    const stage = node('div', { class: 'proof-stage' }, pageScroll, popover)
     const pageInput = node('input', { type: 'number', min: 1, max: task.pages, value: 1, 'aria-label': 'PDF page', inputmode: 'numeric' })
     const pageStatus = status()
     const supportsRevisions = Boolean(snapshot.revisions)
@@ -337,10 +343,14 @@ async function openReview(main, context, localFiles, claimed) {
     const author = node('input', { maxlength: 50, placeholder: 'Reviewer name', value: context.owner ? 'Owner' : '' })
     const message = node('textarea', { rows: 3, maxlength: 2000, placeholder: 'Describe what needs attention' })
     const tool = node('select', {}, option('pin','Pin'), option('highlight','Highlight'), option('box','Rectangle'), option('ink','Freehand'))
+    const pageFit = node('select', { 'aria-label': 'Page fit' }, option('page', 'Fit page'), option('width', 'Fit width'))
     const selectedField = node('select', {}, ...Object.entries(textFields).map(([key, title]) => option(key, title)))
     const editValue = node('input', { maxlength: 240, placeholder: 'Corrected value' })
     const batchPages = node('input', { maxlength: 1500, placeholder: 'Current page, or enter 2, 5–9' })
     const timeline = node('ol', { class: 'proof-timeline' })
+    const pageComments = node('ol', { class: 'proof-page-comments', 'aria-label': 'Comments on this page' })
+    const commentCount = node('h3', {}, '0 comments on this page')
+    const noComments = node('p', {}, 'No comments on this page yet.')
     const saveLine = status()
     const conflictControls = node('div', {})
     const draftLine = status()
@@ -358,12 +368,21 @@ async function openReview(main, context, localFiles, claimed) {
     const assetCache = new Map()
     let replacementDraft
     let replacementPreviewed = false
+    const queuedNotes = new Map()
+    const authorField = field('Reviewer name', author)
+    const authorSlot = node('div', {}, authorField)
+    const commentError = status()
     let lastMark = []
-    let drawing = false
+    let draftMark = 'pin'
+    let stroke
+    let submittingNote = false
+    let openComment
+    let popoverAnchor
+    let focusAfterPopover
+    let renderedNotes = []
     let previewController
     let stopped = false
     let syncInFlight
-    let draftAt = 0
     let draftTimer
     let draftVersion = 0
     let currentReceipt
@@ -371,10 +390,54 @@ async function openReview(main, context, localFiles, claimed) {
     let publishing = false
     let heartbeat
 
+    function pageNotes() {
+      return [...current.entries, ...queuedNotes.values()]
+        .filter(({ data }) => data.type === 'note')
+        .map((entry, index) => ({ ...entry, number: index + 1 }))
+        .filter(({ data }) => data.page === current.page && (data.revision ?? null) === viewed.id)
+    }
+
+    function showPageComments() {
+      const notes = pageNotes()
+      if (notes.length === renderedNotes.length && notes.every(({ id, number, pending }, index) => {
+        const prior = renderedNotes[index]
+        return id === prior.id && number === prior.number && pending === prior.pending
+      })) return
+      renderedNotes = notes
+      const positions = new Map()
+      markers.replaceChildren(...notes.map(({ id, number, data: { points } }) => {
+        const [x, y] = points[0]
+        const position = x + ':' + y
+        const offset = positions.get(position) || 0
+        positions.set(position, offset + 1)
+        const marker = button(String(number), () => showComment(id), 'proof-comment-marker')
+        marker.setAttribute('aria-label', 'Open comment ' + number)
+        marker.dataset.commentId = id
+        marker.style.setProperty('--mark-x', x * 100 + '%')
+        marker.style.setProperty('--mark-y', y * 100 + '%')
+        marker.style.setProperty('--mark-offset', (x < .5 ? 1 : -1) * (offset % 5) * 25 + 'px')
+        marker.style.setProperty('--mark-row', (y < .5 ? 1 : -1) * Math.floor(offset / 5) * 25 + 'px')
+        return marker
+      }))
+      pageComments.replaceChildren(...notes.map(({ id, number, data, pending }) => node('li', {},
+        button('Comment ' + number, () => showComment(id)), node('strong', {}, data.author),
+        pending ? node('span', { class: 'proof-pending' }, 'Pending sync') : null, node('p', {}, data.message))))
+      commentCount.textContent = notes.length + (notes.length === 1 ? ' comment' : ' comments') + ' on this page'
+      noComments.hidden = notes.length > 0
+      if (openComment) {
+        const shown = notes.find(({ id }) => id === openComment)
+        if (!shown) closePopover()
+        else {
+          popover.querySelector('h3').textContent = 'Comment ' + shown.number
+          const syncLabel = popover.querySelector('.proof-pending')
+          if (syncLabel) syncLabel.hidden = !shown.pending
+        }
+      }
+    }
+
     function paint() {
-      const marked = current.entries.map((entry) => entry.data)
-        .filter((item) => item.type === 'note' && item.page === current.page && (item.revision ?? null) === viewed.id)
-      markLayer(layer, [...marked, { mark: tool.value, points: lastMark }])
+      markLayer(layer, [...renderedNotes.map(({ data }) => data),
+        stroke ?? { mark: draftMark, points: lastMark }])
     }
 
     async function showPage(number, candidate) {
@@ -384,8 +447,10 @@ async function openReview(main, context, localFiles, claimed) {
       previewController?.abort()
       const controller = new AbortController()
       previewController = controller
+      if (openComment) closePopover()
       baseView.replaceChildren()
-      layer.hidden = true
+      layer.hidden = markers.hidden = true
+      showPageComments()
       report(pageStatus, 'Opening page ' + number + ' of ' + task.pages + '…')
       try {
         const canvas = candidate
@@ -393,11 +458,13 @@ async function openReview(main, context, localFiles, claimed) {
           : await renderRangedPlacementPreview(viewed.pdf.size, reader, number, controller.signal)
         if (controller.signal.aborted) return
         canvas.setAttribute('aria-label', 'Placement page ' + number)
+        preview.style.setProperty('--proof-ratio', canvas.width / canvas.height)
         baseView.replaceChildren(canvas)
         layer.width = canvas.width
         layer.height = canvas.height
-        layer.hidden = false
+        layer.hidden = markers.hidden = false
         paint()
+        positionPopover()
         const entry = manifest.pages[number - 1]
         report(pageStatus, (candidate ? 'Corrected preview · ' : '') + 'Page ' + number + ' of ' + task.pages +
           ' · ' + entry.sheet + ', row ' + entry.row)
@@ -410,6 +477,7 @@ async function openReview(main, context, localFiles, claimed) {
     function showRevisionState() {
       report(revisionLine, 'Published proof ' + viewed.number + (viewed.id !== published.id
         ? ' · Newer proof ' + published.number + ' available' : ''))
+      versionControls.hidden = published.number < 2
     }
 
     async function switchProof(proof) {
@@ -461,6 +529,7 @@ async function openReview(main, context, localFiles, claimed) {
       })
       timeline.replaceChildren(...itemNodes)
       report(handoff, receivedHandoff() ? 'Reviewer handoff received.' : 'Waiting for a reviewer handoff.')
+      showPageComments()
       paint()
     }
 
@@ -471,6 +540,7 @@ async function openReview(main, context, localFiles, claimed) {
         // Multiple refreshes can resolve out of order.
         batch = batch.filter(({ version }) => version > current.cursor)
         if (!batch.length) break
+        for (const { id } of batch) queuedNotes.delete(id)
         current.entries.push(...batch)
         current.cursor = batch.at(-1).version
         current.version = Math.max(current.version, current.cursor)
@@ -512,6 +582,7 @@ async function openReview(main, context, localFiles, claimed) {
           'Page ' + page + ' · ' + (textFields[target] ?? targets[target]) + ' · Current ' +
           describe(latest.get(page + ':' + target)) + ' · Pending ' + describe(value)))),
         node('div', { class: 'actions' }, retry, discard))
+      if (!lastMark.length) showPanel('Corrections')
     }
 
     function sync() {
@@ -548,11 +619,11 @@ async function openReview(main, context, localFiles, claimed) {
       return syncInFlight
     }
 
-    const draft = () => ({ author: author.value, message: message.value, tool: tool.value, field: selectedField.value,
+    const draft = () => ({ author: author.value, message: message.value, tool: tool.value, mark: draftMark, field: selectedField.value,
       value: editValue.value, points: lastMark, page: current.page, batch: batchPages.value,
       replacement: replacementDraft, slot: imageSlot.value, layout: [fitMode.value, zoom.value, panX.value, panY.value],
       proof: viewed })
-    const hasOpenDraft = () => Boolean(message.value.trim() || editValue.value.trim() || lastMark.length || replacementDraft)
+    const hasOpenDraft = () => Boolean(message.value.trim() || editValue.value.trim() || lastMark.length || stroke || replacementDraft)
     async function checkpoint() {
       const version = ++draftVersion
       const next = draft()
@@ -590,34 +661,127 @@ async function openReview(main, context, localFiles, claimed) {
       if (!author.value.trim()) { author.focus(); throw new Error('Enter a reviewer name.'); }
       const data = { id: crypto.randomUUID(), author: author.value.trim(), ...values }
       await journalEntry(scope, action, data, afterPersist ? draftScope : undefined, upload)
-      afterPersist?.()
+      afterPersist?.(data)
       await checkpoint()
       report(saveLine, 'Change saved on this device.')
       await sync()?.catch(() => {})
     }
 
-    const noteForm = node('form', {}, field('Reviewer name', author), field('Mark tool', tool),
-      field('Issue or note', message),
-      node('div', { class: 'actions' }, button('Place pin at page centre', () => {
-        if (!baseView.firstChild) { report(saveLine, 'Wait for the PDF page to open before marking it.'); return }
-        tool.value = 'pin'
+    const centrePin = button('Place pin at page centre', () => {
+      if (!baseView.firstChild) { report(pageStatus, 'Wait for the PDF page to open before marking it.'); return }
+      if (!lastMark.length) {
+        draftMark = 'pin'
         lastMark = [[.5, .5]]
+      }
+      showComposer()
+      paint()
+      void checkpoint()
+    })
+    const submitNote = node('button', { type: 'submit' }, 'Save issue')
+    const commentName = node('div', {})
+    const noteForm = node('form', {}, commentName, field('Issue or note', message), commentError,
+      node('div', { class: 'actions' }, submitNote, button('Cancel comment', () => {
+        if (submittingNote) return
+        message.value = ''
+        lastMark = []
+        closePopover(true)
         paint()
         void checkpoint()
-      }), node('button', { type: 'submit' }, 'Save issue'),
-      button('Clear draft', () => { message.value = editValue.value = ''; lastMark = []; paint(); void checkpoint() })))
+      })))
+
+    function positionPopover() {
+      if (popover.hidden || !popoverAnchor) return
+      const area = stage.getBoundingClientRect()
+      const paper = preview.getBoundingClientRect()
+      const [x, y] = popoverAnchor
+      const left = paper.left - area.left + x * paper.width
+      const top = paper.top - area.top + y * paper.height
+      const width = popover.offsetWidth
+      const height = popover.offsetHeight
+      const clamp = (value, limit) => Math.max(8, Math.min(value, limit - 8))
+      popover.style.left = clamp(left + 16 + width <= area.width ? left + 16 : left - width - 16, area.width - width) + 'px'
+      popover.style.top = clamp(top + 10 + height <= area.height ? top + 10 : top - height - 10, area.height - height) + 'px'
+    }
+
+    function closePopover(restoreFocus = false) {
+      if (popover.hidden) return
+      popover.hidden = true
+      authorSlot.append(authorField)
+      openComment = undefined
+      popoverAnchor = undefined
+      if (restoreFocus) (focusAfterPopover?.isConnected ? focusAfterPopover : centrePin).focus({ preventScroll: true })
+    }
+
+    function showComposer(focus = true) {
+      if (popover.hidden || openComment) {
+        focusAfterPopover = document.activeElement
+        report(commentError, '')
+      }
+      openComment = undefined
+      popoverAnchor = lastMark.at(-1)
+      if (!popover.contains(noteForm)) {
+        popover.replaceChildren(node('h3', {}, 'Add comment'), noteForm)
+      }
+      if (!author.value.trim()) commentName.append(authorField)
+      popover.hidden = false
+      positionPopover()
+      if (focus) message.focus({ preventScroll: true })
+    }
+
+    function showComment(id) {
+      const comment = renderedNotes.find((note) => note.id === id)
+      if (!comment || !baseView.firstChild) return
+      if (lastMark.length || message.value.trim()) {
+        showComposer()
+        report(commentError, 'Save or cancel this draft before opening another comment.')
+        return
+      }
+      const marker = [...markers.children].find(({ dataset }) => dataset.commentId === id)
+      focusAfterPopover = document.activeElement
+      openComment = id
+      popoverAnchor = comment.data.points[0]
+      const close = button('Close comment', () => closePopover(true))
+      popover.replaceChildren(node('div', { class: 'proof-comment-header' },
+        node('h3', {}, 'Comment ' + comment.number), close),
+        node('div', {}, node('strong', {}, comment.data.author),
+          comment.pending ? node('span', { class: 'proof-pending' }, 'Pending sync') : null),
+        node('p', { class: 'proof-comment-text' }, comment.data.message))
+      popover.hidden = false
+      if (!marker?.matches(':focus')) marker?.scrollIntoView({ block: 'nearest' })
+      positionPopover()
+      close.focus({ preventScroll: true })
+    }
+
     noteForm.onsubmit = async (event) => {
       event.preventDefault()
+      if (submittingNote) return
       const text = message.value.trim()
-      if (!text) { report(saveLine, 'Write an issue before saving.'); return }
-      if (!baseView.firstChild) { report(saveLine, 'Wait for the PDF page to open before saving the issue.'); return }
-      if (!lastMark.length) { report(saveLine, 'Place a mark by clicking the page or use the centre pin.'); return }
+      if (!text) { report(commentError, 'Write a comment before saving.'); message.focus(); return }
+      if (!baseView.firstChild || !lastMark.length) { report(commentError, 'Wait for the marked page to open.'); return }
+      if (!author.value.trim()) {
+        commentName.append(authorField)
+        report(commentError, 'Enter your name before saving.')
+        author.focus({ preventScroll: true })
+        return
+      }
+      submittingNote = submitNote.disabled = true
       try {
         await enqueue(supportsRevisions ? 'revision_note' : 'event',
-          { type: 'note', page: current.page, revision: viewed.id, message: text, mark: tool.value, points: lastMark }, () => {
-          message.value = ''; lastMark = []; paint()
+          { type: 'note', page: current.page, revision: viewed.id, message: text, mark: draftMark, points: lastMark }, (data) => {
+          if (!current.entries.some(({ id }) => id === data.id)) {
+            queuedNotes.set(data.id, { id: data.id, data, pending: true })
+          }
+          message.value = ''
+          lastMark = []
+          closePopover(true)
+          showPageComments()
+          paint()
+          submittingNote = submitNote.disabled = false
         })
-      } catch (error) { report(saveLine, error.message) }
+      } catch (error) {
+        report(commentError, error.message)
+        submittingNote = submitNote.disabled = false
+      }
     }
 
     const point = (event) => {
@@ -626,24 +790,38 @@ async function openReview(main, context, localFiles, claimed) {
       return [clamp((event.clientX - rect.left) / rect.width), clamp((event.clientY - rect.top) / rect.height)]
     }
     layer.onpointerdown = (event) => {
-      if (!baseView.firstChild || event.button !== 0) return
-      lastMark = [point(event)]
-      drawing = tool.value !== 'pin'
-      if (drawing) layer.setPointerCapture(event.pointerId)
+      if (!baseView.firstChild || event.button !== 0 || stroke || submittingNote) return
+      if (lastMark.length) { showComposer(); return }
+      if (openComment) closePopover()
+      stroke = { pointer: event.pointerId, mark: tool.value, points: [point(event)] }
+      layer.setPointerCapture(event.pointerId)
       paint()
-      scheduleDraft()
     }
     layer.onpointermove = (event) => {
-      if (!drawing) return
+      if (stroke?.pointer !== event.pointerId || stroke.mark === 'pin') return
       const end = point(event)
-      if (tool.value !== 'ink') lastMark = [lastMark[0], end]
-      else if (lastMark.length < 192) lastMark.push(end)
-      else lastMark[lastMark.length - 1] = end
+      if (stroke.mark !== 'ink') stroke.points[1] = end
+      else if (stroke.points.length < 192) stroke.points.push(end)
+      else stroke.points[stroke.points.length - 1] = end
       paint()
-      scheduleDraft()
     }
-    layer.onpointerup = () => { drawing = false; void checkpoint() }
-    layer.onpointercancel = () => { drawing = false; void checkpoint() }
+    layer.onpointerup = (event) => {
+      if (stroke?.pointer !== event.pointerId) return
+      const { mark, points } = stroke
+      stroke = undefined
+      if (mark === 'pin' || points.length > 1) {
+        draftMark = mark
+        lastMark = mark === 'pin' ? [point(event)] : points
+        showComposer()
+        void checkpoint()
+      } else report(pageStatus, 'Drag on the page to draw this mark.')
+      paint()
+    }
+    layer.onpointercancel = layer.onlostpointercapture = (event) => {
+      if (stroke?.pointer !== event.pointerId) return
+      stroke = undefined
+      paint()
+    }
     for (const input of [author, message, tool, selectedField, editValue, batchPages, imageSlot, fitMode, zoom, panX, panY]) {
       input.addEventListener('input', scheduleDraft)
       input.addEventListener('blur', () => { if (!stopped) void checkpoint() })
@@ -659,6 +837,7 @@ async function openReview(main, context, localFiles, claimed) {
             await showPage(current.page, result.blob)
           } catch (error) { report(pageStatus, error.message) }
         }), button('Show original page', () => showPage(current.page)),
+        button('Clear correction draft', () => { editValue.value = batchPages.value = ''; void checkpoint() }),
         extendedEditor ? button('Reset field to source', async () => {
           try {
             const pages = selectedPages(batchPages.value, current.page, task.pages)
@@ -970,8 +1149,20 @@ async function openReview(main, context, localFiles, claimed) {
       if (!context.owner) return proofCall(context, 'release', {}, { keepalive: true }).catch(() => {})
     }
     const off = () => void checkpoint()
+    const observer = new ResizeObserver(positionPopover)
+    observer.observe(stage)
+    observer.observe(popover)
+    pageScroll.addEventListener('scroll', positionPopover, { passive: true })
+    popover.onkeydown = (event) => {
+      if (event.key === 'Escape' && !submittingNote) {
+        event.preventDefault()
+        closePopover(true)
+      }
+    }
     stopView = () => {
       stopped = true
+      main.classList.remove('proof-review-active')
+      observer.disconnect()
       clearTimeout(draftTimer)
       clearInterval(heartbeat)
       previewController?.abort()
@@ -984,42 +1175,78 @@ async function openReview(main, context, localFiles, claimed) {
     document.addEventListener('visibilitychange', off)
     heartbeat = setInterval(reconnect, 8000)
 
-    const controls = node('div', { class: 'actions proof-page-nav' },
-      button('Previous', () => navigate(current.page - 1)), pageInput, button('Next', () => navigate(current.page + 1)),
-      button('Reload page', () => showPage(current.page)),
+    const versionControls = node('div', { class: 'actions', hidden: true },
       supportsRevisions ? button('View original proof', () => switchProof(originalProof)) : null,
       supportsRevisions ? button('View latest proof', () => switchProof(published)) : null)
+    const controls = node('div', { class: 'actions proof-page-nav' },
+      button('Previous', () => navigate(current.page - 1)), pageInput, node('span', {}, 'of ' + task.pages),
+      button('Next', () => navigate(current.page + 1)), pageFit, button('Reload page', () => showPage(current.page)))
+    pageFit.onchange = () => { stage.classList.toggle('proof-fit-width', pageFit.value === 'width'); positionPopover() }
     pageInput.onchange = () => navigate(Number(pageInput.value))
-    const top = card(task.label, node('p', {}, role === 'owner' ? 'Owner workspace' : role === 'edit' ? 'Proofreading and editing link' : 'Proofreading link'),
-      node('div', { class: 'actions' },
-        context.owner ? button('Task list', () => { stopView(); void taskList(main) }) : button('Leave review', async () => {
+    const markHint = node('span', { class: 'proof-mark-hint' }, 'Click the PDF to pin a comment.')
+    function updateMarkTool() {
+      layer.classList.toggle('proof-draw', tool.value !== 'pin')
+      markHint.textContent = tool.value === 'pin' ? 'Click the PDF to pin a comment.' : 'Drag on the PDF to mark an area.'
+    }
+    tool.addEventListener('change', updateMarkTool)
+    const top = node('section', { class: 'card proof-review-header' },
+      node('div', {}, node('h2', {}, task.label), node('p', {}, role === 'owner' ? 'Owner workspace'
+        : role === 'edit' ? 'Proofreading and editing link' : 'Proofreading link')),
+      node('div', { class: 'actions' }, context.owner ? button('Task list', () => { stopView(); void taskList(main) })
+        : button('Leave review', async () => {
           await checkpoint()
           await leave()
           stopView()
           main.replaceChildren(card('Review window closed', button('Reopen link', () => location.reload())))
-        }),
-        context.owner ? inviteButton('Create proofreading link', 'review') : null,
-        context.owner ? inviteButton('Create editing link', 'edit') : null),
-      line, copiedLink, inviteArea)
-    const activity = card('Issues and handoff', handoff, saveLine, conflictControls, draftLine, noteForm, editForm, imageEditor,
-      node('div', { class: 'actions' }, button('Sync now', reconnect), context.owner ? null : button('Send handoff', async () => {
+        }), button('Sync now', reconnect), context.owner ? button('Share task', () => showPanel('Share & finish'))
+        : button('Send handoff', async () => {
         try {
           if (hasOpenDraft()) throw new Error('Save or clear the open draft before handoff.')
-          if (!author.value.trim()) { author.focus(); throw new Error('Enter a reviewer name.') }
+          if (!author.value.trim()) { showPanel('Comments'); author.focus(); throw new Error('Enter a reviewer name.') }
           const revision = viewed.id
           await sync()
+          // A new comment can be queued while an earlier sync is already running.
+          if ((await pendingEntries(scope)).length) await sync()
+          if ((await pendingEntries(scope)).length) throw new Error('Sync your pending changes before sending the handoff.')
           await proofCall(context, 'handoff', { id: crypto.randomUUID(), author: author.value.trim(), revision })
           await updateEntries()
         } catch (error) { report(saveLine, error.message) }
-      })), timeline)
-    const finish = context.owner ? card('Finish task',
+      })), node('div', { class: 'proof-review-status' }, handoff, saveLine, draftLine))
+    const comments = node('section', {}, authorSlot, commentCount, noComments, pageComments)
+    const activity = node('details', { class: 'proof-activity' }, node('summary', {}, 'All review activity'), timeline)
+    const finish = context.owner ? node('section', {}, node('h3', {}, 'Share links'),
+      node('div', { class: 'actions' }, inviteButton('Create proofreading link', 'review'), inviteButton('Create editing link', 'edit')),
+      copiedLink, inviteArea, line, node('h3', {}, 'Finish task'),
       supportsRevisions ? node('div', { class: 'actions' }, publishButton, publishLine) : null,
       node('div', { class: 'actions' }, button('Prepare marked PDF for manual editing', () => prepareFinish('marked')),
         button('Prepare final Studio PDF', () => prepareFinish('clean'))), receipt) : null
-
-    main.replaceChildren(top, node('div', { class: 'proof-columns' },
-      card('Placement PDF', controls, revisionLine, pageStatus, preview), pane.view), activity)
-    if (finish) main.append(finish)
+    const panels = new Map([
+      ['Comments', comments], ['Workbook', pane.view],
+      ...(canEdit ? [['Corrections', node('section', {}, conflictControls, editForm, imageEditor)]] : []),
+      ...(finish ? [['Share & finish', finish]] : []),
+    ])
+    const panelButtons = new Map([...panels.keys()].map((name) => [name, button(name, () => showPanel(name))]))
+    function showPanel(name) {
+      for (const [key, panel] of panels) {
+        panel.hidden = key !== name
+        panelButtons.get(key).setAttribute('aria-pressed', String(key === name))
+      }
+    }
+    const workspace = node('div', { class: 'proof-columns' },
+      node('section', { class: 'card proof-viewer', 'aria-label': 'Placement PDF' },
+        node('div', { class: 'proof-view-controls' }, controls, versionControls,
+          node('div', { class: 'actions proof-mark-toolbar' }, field('Mark tool', tool), centrePin, markHint)),
+        stage, node('div', { class: 'proof-view-status' }, revisionLine, pageStatus)),
+      node('aside', { class: 'card proof-inspector', 'aria-label': 'Review tools' },
+        node('div', { class: 'actions proof-panel-buttons', role: 'group', 'aria-label': 'Review tools' }, ...panelButtons.values()),
+        node('div', { class: 'proof-panel-body' }, ...panels.values(), activity)))
+    showPanel('Comments')
+    report(line, '')
+    main.classList.add('proof-review-active')
+    main.replaceChildren(top, workspace)
+    for (const entry of await pendingEntries(scope).catch(() => [])) {
+      if (entry.data.type === 'note') queuedNotes.set(entry.id, { ...entry, pending: true })
+    }
     const recover = await readDraft(draftScope).catch(() => undefined)
     if (recover) {
       author.value = recover.author || author.value
@@ -1032,6 +1259,7 @@ async function openReview(main, context, localFiles, claimed) {
       if (recover.layout) [fitMode.value, zoom.value, panX.value, panY.value] = recover.layout
       replacementDraft = recover.replacement
       lastMark = recover.points || []
+      draftMark = recover.mark || recover.tool || 'pin'
       current.page = Math.min(task.pages, recover.page || 1)
       if (supportsRevisions && hasOpenDraft() && recover.proof?.number) {
         viewed = recover.proof
@@ -1040,7 +1268,8 @@ async function openReview(main, context, localFiles, claimed) {
       if (hasOpenDraft()) report(draftLine, 'Recovered the previous draft on this device.')
     }
     showRevisionState()
-    void showPage(current.page)
+    updateMarkTool()
+    void showPage(current.page).then((opened) => { if (opened && lastMark.length && !stopped) showComposer(false) })
     pane.jump()
     attemptSync()
     void refreshInvites().catch((error) => report(line, error.message))

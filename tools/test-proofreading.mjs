@@ -211,10 +211,11 @@ async function upload(page, label, fromStudio = false) {
   }
   await page.getByRole('button', { name: 'Check files' }).click()
   await page.getByRole('button', { name: 'Upload and open proof' }).click()
-  await page.getByRole('button', { name: 'Create proofreading link' }).waitFor({ timeout: 240000 })
+  await page.getByRole('button', { name: 'Share task' }).waitFor({ timeout: 240000 })
 }
 
 async function invite(page, role) {
+  await page.getByRole('button', { name: 'Share task', exact: true }).click()
   const input = page.getByLabel('Generated invitation link')
   const before = await input.inputValue()
   await page.getByRole('button', { name: 'Create ' + role + ' link' }).click()
@@ -225,11 +226,24 @@ async function invite(page, role) {
 }
 
 async function waitForReview(page) {
-  await page.getByRole('heading', { name: 'Original workbook' }).waitFor()
   await page.getByLabel('Placement page 1').waitFor()
 }
 
+async function activity(page) {
+  const activity = page.locator('.proof-activity')
+  if (!await activity.evaluate((details) => details.open)) await activity.locator('summary').click()
+  return activity.locator('.proof-timeline')
+}
+
+async function assertPageFits(page) {
+  const pdf = await page.getByLabel('Placement page 1').boundingBox()
+  const stage = await page.locator('.proof-stage').boundingBox()
+  assert.ok(pdf && stage && pdf.y >= stage.y && pdf.y + pdf.height <= stage.y + stage.height + 1)
+  assert.ok(pdf.y + pdf.height <= page.viewportSize().height + 1)
+}
+
 async function saveCompletion(page, kind, filename) {
+  await page.getByRole('button', { name: 'Share task', exact: true }).click()
   await page.getByRole('button', { name: kind }).click()
   const save = page.getByRole('button', { name: 'Save completion PDF' })
   try { await save.waitFor({ timeout: hosted || fullSize ? 180000 : 30000 }) }
@@ -251,23 +265,32 @@ async function saveCompletion(page, kind, filename) {
   return path
 }
 
-async function drawIssue(page, tool) {
+async function drawIssue(page, tool, distance = { highlight: .22, box: .44, ink: .57, pin: .73 }[tool],
+  issue = 'Synthetic ' + tool + ' mark') {
   await page.getByLabel('Mark tool').selectOption(tool)
   const layer = page.locator('.proof-mark-layer')
   await layer.scrollIntoViewIfNeeded()
   const { x, y, width, height } = await layer.boundingBox()
   const viewport = page.viewportSize()
-  const start = Math.max(15, y + height * .32)
+  const start = Math.max(15, y + height * distance)
   const end = Math.min(viewport.height - 15, start + 42)
   assert.ok(end > start)
-  await page.mouse.move(x + width * .15, start)
-  await page.mouse.down()
-  await page.mouse.move(x + width * .40, end, { steps: 6 })
-  await page.mouse.up()
-  const issue = 'Synthetic ' + tool + ' mark'
+  if (tool === 'pin') await page.mouse.click(x + width * .15, start)
+  else {
+    await page.mouse.move(x + width * .15, start)
+    await page.mouse.down()
+    await page.mouse.move(x + width * .40, end, { steps: 6 })
+    await page.mouse.up()
+  }
+  await page.getByRole('region', { name: 'PDF comment' }).getByRole('heading', { name: 'Add comment' }).waitFor({ timeout: 5000 })
+  assert.ok(await page.getByLabel('Issue or note').evaluate((input) => document.activeElement === input))
+  const popup = await page.getByRole('region', { name: 'PDF comment' }).boundingBox()
+  const stage = await page.locator('.proof-stage').boundingBox()
+  assert.ok(popup.x >= stage.x && popup.y >= stage.y && popup.x + popup.width <= stage.x + stage.width + 1)
+  assert.ok(popup.y + popup.height <= stage.y + stage.height + 1)
   await page.getByLabel('Issue or note').fill(issue)
   await page.getByRole('button', { name: 'Save issue' }).click()
-  await page.locator('.proof-timeline').getByText(issue).waitFor()
+  await page.getByRole('list', { name: 'Comments on this page' }).getByText(issue).waitFor()
 }
 
 async function complete(page, accept = true) {
@@ -367,7 +390,7 @@ try {
   const review = await context()
   const windows = await Promise.all([review.newPage(), review.newPage(), review.newPage()])
   await Promise.all(windows.map((window) => window.goto(reviewLink)))
-  await Promise.all(windows.map((window) => window.getByText(/Original workbook|Both windows for this link are in use/).first().waitFor()))
+  await Promise.all(windows.map((window) => window.getByText(/Proofreading link|Both windows for this link are in use/).first().waitFor()))
   const admitted = []
   let blocked
   for (const window of windows) {
@@ -378,6 +401,11 @@ try {
   assert.ok(blocked)
   await waitForReview(admitted[0])
   const [reviewer, spare] = admitted
+  await assertPageFits(reviewer)
+  await spare.setViewportSize({ width: 390, height: 740 })
+  await waitForReview(spare)
+  await assertPageFits(spare)
+  await reviewer.getByRole('button', { name: 'Workbook', exact: true }).click()
   await reviewer.getByLabel('Worksheet').selectOption('1')
   await reviewer.getByText('Visible in proof', { exact: true }).waitFor()
   for (let i = 0; i < 2; i++) await reviewer.getByRole('button', { name: 'Columns →' }).click()
@@ -386,9 +414,10 @@ try {
   await spare.getByRole('heading', { name: 'Review window closed' }).waitFor()
   await blocked.getByRole('button', { name: 'Retry' }).click()
   await waitForReview(blocked)
+  await reviewer.getByRole('button', { name: 'Comments', exact: true }).click()
   await reviewer.getByLabel('Reviewer name').fill('Synthetic reviewer')
-  await reviewer.getByLabel('Issue or note').fill('An issue to recover after reload.')
   await reviewer.getByRole('button', { name: 'Place pin at page centre' }).click()
+  await reviewer.getByLabel('Issue or note').fill('An issue to recover after reload.')
   await reviewer.getByText('Draft saved on this device.').waitFor()
   await reviewer.reload()
   await waitForReview(reviewer)
@@ -397,10 +426,12 @@ try {
   await reviewer.getByRole('button', { name: 'Save issue' }).click()
   await reviewer.waitForFunction(() => document.querySelector('textarea[placeholder="Describe what needs attention"]')?.value === '')
   await reviewer.getByText(/Sync paused|Pending work stays on this device/).waitFor()
+  await reviewer.getByRole('button', { name: 'Open comment 1', exact: true }).waitFor()
+  await reviewer.getByText('Pending sync', { exact: true }).waitFor()
   if (!hosted) assert.equal((await db.query("select count(*)::integer n from studio_proof.entries where data->>'type'='note'")).rows[0].n, 0)
   disconnected.delete(review)
   await reviewer.getByRole('button', { name: 'Sync now' }).click()
-  try { await reviewer.locator('.proof-timeline').getByText('An issue to recover after reload.').waitFor({ timeout: 12500 }) }
+  try { await (await activity(reviewer)).getByText('An issue to recover after reload.').waitFor({ timeout: 12500 }) }
   catch (error) {
     console.error('Reviewer statuses:', await reviewer.locator('[role=status]').allTextContents())
     if (!hosted) console.error('Stored operation count:', (await db.query('select count(*) from studio_proof.entries')).rows[0].count)
@@ -447,16 +478,39 @@ try {
   await recheck.goto(recheckLink)
   await waitForReview(recheck)
   await recheck.getByLabel('Reviewer name').fill('Synthetic rechecker')
-  await recheck.getByLabel('Issue or note').fill('Please correct the name, portrait and sector.')
   await recheck.getByRole('button', { name: 'Place pin at page centre' }).click()
+  await recheck.getByLabel('Issue or note').fill('Please correct the name, portrait and sector.')
   await recheck.getByRole('button', { name: 'Save issue' }).click()
+  await recheck.getByRole('button', { name: 'Open comment 1', exact: true }).waitFor()
   for (const tool of ['highlight','box','ink']) await drawIssue(recheck, tool)
+  await drawIssue(recheck, 'pin')
+  await drawIssue(recheck, 'box', .87, 'Second rectangle on the same page')
+  assert.equal(await recheck.locator('.proof-markers button').count(), 6)
+  await recheck.getByRole('button', { name: 'Open comment 1', exact: true }).click()
+  await recheck.getByRole('region', { name: 'PDF comment' }).getByText('Please correct the name, portrait and sector.').waitFor()
+  assert.ok(!(await recheck.getByRole('region', { name: 'PDF comment' }).textContent()).includes('null'))
+  await recheck.screenshot({ path: resolve(resultDir, 'workspace-comment.png') })
+  await recheck.getByRole('button', { name: 'Close comment' }).click()
+  await recheck.getByRole('button', { name: 'Comment 3', exact: true }).click()
+  await recheck.getByRole('region', { name: 'PDF comment' }).getByText('Synthetic box mark').waitFor()
+  await recheck.keyboard.press('Escape')
+  await recheck.getByLabel('Page fit').selectOption('width')
+  await recheck.getByLabel('Page fit').selectOption('page')
+  await assertPageFits(recheck)
+  await recheck.getByRole('button', { name: 'Next', exact: true }).click()
+  await recheck.getByLabel('Placement page 2').waitFor()
+  assert.equal(await recheck.locator('.proof-markers button').count(), 0)
+  await recheck.getByRole('button', { name: 'Previous', exact: true }).click()
+  await recheck.getByLabel('Placement page 1').waitFor()
+  assert.equal(await recheck.locator('.proof-markers button').count(), 6)
+  pretty('Six comments on one page, including repeat pins and rectangles, opened independently from their markers or the list.')
   const editLink = await invite(tab, 'editing')
   const editContext = await context()
   const editor = await editContext.newPage()
   await editor.goto(editLink)
   await waitForReview(editor)
   await editor.getByLabel('Reviewer name').fill('Synthetic editor')
+  await editor.getByRole('button', { name: 'Corrections', exact: true }).click()
   await editor.getByLabel('Text field').selectOption('name')
   await editor.getByLabel('Corrected value').fill('Avery Reviewed')
   if (!fullSize && !hosted) disconnected.add(editContext)
@@ -465,11 +519,12 @@ try {
     await editor.waitForFunction(() => document.querySelector('input[placeholder="Corrected value"]')?.value === '')
     await editor.getByText(/Sync paused|Pending work stays on this device/).waitFor()
     await tab.getByRole('button', { name: 'Sync now' }).click()
-    await tab.locator('.proof-timeline').getByText('Synthetic ink mark').waitFor()
+    await (await activity(tab)).getByText('Synthetic ink mark').waitFor()
+    await tab.getByRole('button', { name: 'Corrections', exact: true }).click()
     await tab.getByLabel('Text field').selectOption('name')
     await tab.getByLabel('Corrected value').fill('Avery Interim')
     await tab.getByRole('button', { name: 'Save text correction' }).click()
-    await tab.locator('.proof-timeline').getByText('Name → Avery Interim').waitFor()
+    await (await activity(tab)).getByText('Name → Avery Interim').waitFor()
     disconnected.delete(editContext)
     await editor.reload()
     await waitForReview(editor)
@@ -477,7 +532,7 @@ try {
     editor.once('dialog', (dialog) => dialog.accept())
     await editor.getByRole('button', { name: 'Apply pending correction' }).click()
   }
-  await editor.locator('.proof-timeline').getByText('Name → Avery Reviewed').waitFor()
+  await (await activity(editor)).getByText('Name → Avery Reviewed').waitFor()
   await editor.getByLabel('Text field').selectOption('sector')
   await editor.getByLabel('Corrected value').fill('Green Energy')
   await editor.getByLabel('Apply to PDF pages').fill('0')
@@ -486,7 +541,7 @@ try {
   await editor.getByLabel('Apply to PDF pages').fill('1-2')
   editor.once('dialog', (dialog) => dialog.accept())
   await editor.getByRole('button', { name: 'Save text correction' }).click()
-  await editor.locator('.proof-timeline').getByText('2 pages changed').waitFor({ timeout: hosted || fullSize ? 180000 : 30000 })
+  await (await activity(editor)).getByText('2 pages changed').waitFor({ timeout: hosted || fullSize ? 180000 : 30000 })
   await editor.getByText('Replace or adjust an image', { exact: true }).click()
   await editor.getByLabel('Replacement file').setInputFiles(resolve(fixtures, 'Replacement.png'))
   await editor.getByRole('button', { name: 'Preview replacement' }).click()
@@ -512,21 +567,24 @@ try {
   await editor.getByText('Reviewer handoff received.').waitFor()
   await tab.getByRole('button', { name: 'Sync now' }).click()
   await tab.getByText('Reviewer handoff received.').waitFor()
-  await tab.locator('.proof-timeline').getByText('Please correct the name, portrait and sector.').waitFor()
+  await (await activity(tab)).getByText('Please correct the name, portrait and sector.').waitFor()
+  await tab.getByRole('button', { name: 'Corrections', exact: true }).click()
   await tab.getByLabel('Text field').selectOption('role')
   await tab.getByLabel('Corrected value').fill('Senior Analyst')
   await tab.getByRole('button', { name: 'Save text correction' }).click()
-  await tab.locator('.proof-timeline').getByText('Profile → Senior Analyst').waitFor()
+  await (await activity(tab)).getByText('Profile → Senior Analyst').waitFor()
   if (supportsHostedRevisions) {
     failRevisionUpload = true
     revisionChunksBeforeFailure = 1
     const publish = tab.getByRole('button', { name: 'Publish corrected proof' })
+    await tab.getByRole('button', { name: 'Share task', exact: true }).click()
     await publish.click()
     await tab.getByText('Failed to fetch', { exact: true }).waitFor({ timeout: 60000 })
     if (!hosted) assert.equal((await db.query('select count(*)::integer n from studio_proof.revisions where number is not null')).rows[0].n, 0)
     await tab.reload()
     await tab.getByRole('button', { name: 'Open task' }).click()
     await waitForReview(tab)
+    await tab.getByRole('button', { name: 'Share task', exact: true }).click()
     await publish.click()
     await tab.getByText('Proof 2 published on the existing review links.').waitFor({ timeout: 120000 })
     await recheck.getByRole('button', { name: 'Sync now' }).click()
