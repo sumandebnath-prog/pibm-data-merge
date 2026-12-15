@@ -229,6 +229,15 @@ async function waitForReview(page) {
   await page.getByLabel('Placement page 1').waitFor()
 }
 
+async function verifyWorkbookDownload(page) {
+  await page.getByRole('button', { name: 'Workbook', exact: true }).click()
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download Excel' }).click()
+  const download = await downloading
+  assert.equal(download.suggestedFilename(), 'Original workbook.xlsx')
+  assert.deepEqual(await readFile(await download.path()), await readFile(resolve(fixtures, 'test.xlsx')))
+}
+
 async function activity(page) {
   const activity = page.locator('.proof-activity')
   if (!await activity.evaluate((details) => details.open)) await activity.getByText('All review activity', { exact: true }).click()
@@ -405,7 +414,7 @@ try {
   await spare.setViewportSize({ width: 390, height: 740 })
   await waitForReview(spare)
   await assertPageFits(spare)
-  await reviewer.getByRole('button', { name: 'Workbook', exact: true }).click()
+  await verifyWorkbookDownload(reviewer)
   await reviewer.getByLabel('Worksheet').selectOption('1')
   await reviewer.getByText('Visible in proof', { exact: true }).waitFor()
   for (let i = 0; i < 2; i++) await reviewer.getByRole('button', { name: 'Columns →' }).click()
@@ -464,11 +473,13 @@ try {
     assert.equal(stored.size, beforeCleanup)
     await tab.getByRole('button', { name: 'Task list' }).click()
     await tab.getByRole('button', { name: 'Resume cleanup' }).click()
+  }
+  await tab.getByText('Completed · ' + pages + ' pages · 1 issues').first().waitFor()
+  if (!hosted) {
     assert.equal(stored.size, 0)
     assert.equal((await db.query('select count(*)::integer n from studio_proof.working')).rows[0].n, 0)
     assert.equal((await db.query("select count(*)::integer n from studio_proof.tasks where status='completed' and outcome='marked'")).rows[0].n, 1)
   }
-  await tab.getByText('Completed · ' + pages + ' pages · 1 issues').first().waitFor()
   pretty('Marked PDF saved and independently reopened. Cancel retained the files. Confirm cleaned the task.')
   await review.close()
 
@@ -510,6 +521,8 @@ try {
   await editor.goto(editLink)
   await waitForReview(editor)
   await editor.getByLabel('Reviewer name').fill('Synthetic editor')
+  await verifyWorkbookDownload(editor)
+  pretty('Both guest links downloaded the exact original workbook.')
   await editor.getByRole('button', { name: 'Corrections', exact: true }).click()
   await editor.getByLabel('Text field').selectOption('name')
   await editor.getByLabel('Corrected value').fill('Avery Reviewed')

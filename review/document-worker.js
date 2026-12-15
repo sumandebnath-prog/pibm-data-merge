@@ -23,6 +23,14 @@ function verifyWorkbookSize(bytes) {
   }
 }
 
+function workbookExtension(type, bytes) {
+  if (['xlsx', 'xlsb', 'ods', 'fods'].includes(type)) return type
+  const compoundFile = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]
+    .every((byte, index) => bytes[index] === byte)
+  const rawBiff = bytes[0] === 0x09 && bytes[1] <= 0x08
+  return compoundFile || rawBiff || type === 'xlml' || type === 'html' ? 'xls' : 'csv'
+}
+
 function importWorkbook(bytes) {
   verifyWorkbookSize(bytes)
   const workbook = read(bytes, { type: 'array', cellFormula: true, cellStyles: true })
@@ -38,7 +46,7 @@ function importWorkbook(bytes) {
   }
   book = workbook
   sheetRanges = ranges
-  return ranges
+  return { sheets: ranges, extension: workbookExtension(workbook.bookType, bytes) }
 }
 
 function worksheetWindow(index, row, column) {

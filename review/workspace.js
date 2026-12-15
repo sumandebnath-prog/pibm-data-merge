@@ -85,7 +85,7 @@ async function describeFiles(source, run) {
     throw new Error('The page manifest does not match this PDF or the PDF exceeds 500 pages.')
   }
   if (manifest.pdfSha256 && manifest.pdfSha256 !== descriptors.pdf.digest) throw new Error('The PDF does not match the manifest checksum.')
-  const sheets = await run('workbook', { bytes: new Uint8Array(await source.workbook.arrayBuffer()) })
+  const { sheets } = await run('workbook', { bytes: new Uint8Array(await source.workbook.arrayBuffer()) })
   if (manifest.pages.some((page) => !sheets.some((sheet) => sheet.name === page.sheet && sheet.rows >= page.row))) {
     throw new Error('A manifest row does not exist in the original workbook.')
   }
@@ -165,7 +165,7 @@ async function taskList(main, source) {
       if (!checked) {
         report(line, 'Checking PDF and exact workbook…')
         checked = await describeFiles(files, documentWorker())
-        report(tabs, 'Both links show every workbook sheet and column. Sheets: ' +
+        report(tabs, 'Both links can view and download the entire original workbook. Sheets: ' +
           checked.sheets.map(({ name, hidden }) => name + (hidden ? ' (hidden in Excel)' : '')).join(', ') + '.')
         upload.textContent = 'Upload and open proof'
         report(line, 'Files passed the share checks.')
@@ -212,7 +212,7 @@ function pdfRanges(context, kind = 'pdf') {
   }
 }
 
-function workbookPane(run, sheets, getPage) {
+function workbookPane(run, sheets, getPage, downloadWorkbook) {
   let active = 0
   let row = 0
   let column = 0
@@ -251,7 +251,8 @@ function workbookPane(run, sheets, getPage) {
     button('Rows ↓', () => { row = Math.min(row + 35, Math.max(0, sheets[active].rows - 1)); runUpdate() }),
     button('Columns ←', () => { column = Math.max(column - 12, 0); runUpdate() }),
     button('Columns →', () => { column = Math.min(column + 12, Math.max(0, sheets[active].columns - 1)); runUpdate() }))
-  return { view: card('Original workbook', field('Worksheet', select), controls, position, table), jump }
+  return { view: card('Original workbook', node('div', { class: 'actions' }, button('Download Excel', downloadWorkbook)),
+    field('Worksheet', select), controls, position, table), jump }
 }
 
 function markLayer(canvas, items) {
@@ -321,7 +322,8 @@ async function openReview(main, context, localFiles, claimed) {
       return local[kind]
     }
     const manifest = JSON.parse(await (await getFile('manifest')).text())
-    const sheets = await run('workbook', { bytes: new Uint8Array(await (await getFile('workbook')).arrayBuffer()) })
+    const workbook = await getFile('workbook')
+    const { sheets, extension } = await run('workbook', { bytes: new Uint8Array(await workbook.arrayBuffer()) })
     const layer = node('canvas', { class: 'proof-mark-layer', 'aria-hidden': 'true', hidden: true })
     const baseView = node('div', { class: 'proof-base-page' })
     const markers = node('div', { class: 'proof-markers', hidden: true })
@@ -339,7 +341,8 @@ async function openReview(main, context, localFiles, claimed) {
     let reader = pdfRanges(context, revisionKind(viewed))
     const revisionLine = status()
     const publishLine = status()
-    const pane = workbookPane(run, sheets, () => manifest.pages[current.page - 1])
+    const pane = workbookPane(run, sheets, () => manifest.pages[current.page - 1],
+      () => saveBlob(workbook, 'Original workbook.' + extension))
     const author = node('input', { maxlength: 50, placeholder: 'Reviewer name', value: context.owner ? 'Owner' : '' })
     const message = node('textarea', { rows: 3, maxlength: 2000, placeholder: 'Describe what needs attention' })
     const tool = node('select', {}, option('pin','Pin'), option('highlight','Highlight'), option('box','Rectangle'), option('ink','Freehand'))

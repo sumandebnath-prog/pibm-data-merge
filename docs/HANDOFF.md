@@ -47,6 +47,10 @@ The Windows workspace has a local-only fixture note in its parent directory. Age
 
 Newest entries go first. Add the date and requested outcome, the applicable revision or files, the evidence, and any follow-up. Keep earlier context in Git history and the milestones below.
 
+### 15 December 2026 · Let reviewers download the original workbook
+
+Added **Download Excel** to the Workbook panel for both invitation types and the owner. The browser saves the original workbook bytes already loaded through the review link. Chrome downloaded the file from both guest roles and matched every byte against the source fixture, including its hidden sheet. Focused workbook-worker checks verified the filename extension for XLSX, legacy XLS, and CSV. The Pages-prefix build passed.
+
 ### 15 December 2026 · Fit the review page and place comments on the PDF
 
 Reworked the active review layout around a fitted PDF and a separate inspector for comments, Excel, corrections, and owner actions. Drawing opens a comment editor at the mark, and each saved mark has a numbered button and a corresponding page-list entry. Pending comments appear immediately after local save and stay visible during offline retry. The two-page Chrome regression checked desktop and narrow-screen fitting, six independent comments on one page, navigation between pages, draft recovery, both guest roles, revisions, corrected exports, and cleanup. The Pages-prefix production build passed. This change uses the existing note records, authorization, and Supabase API v3.
