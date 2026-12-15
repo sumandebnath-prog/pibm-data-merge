@@ -231,7 +231,7 @@ async function waitForReview(page) {
 
 async function activity(page) {
   const activity = page.locator('.proof-activity')
-  if (!await activity.evaluate((details) => details.open)) await activity.locator('summary').click()
+  if (!await activity.evaluate((details) => details.open)) await activity.getByText('All review activity', { exact: true }).click()
   return activity.locator('.proof-timeline')
 }
 
