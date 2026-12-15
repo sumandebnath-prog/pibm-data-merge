@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { createServer, loadEnv } from 'vite'
 import { PGlite } from '../work/proofreading-test-tools/node_modules/@electric-sql/pglite/dist/index.js'
@@ -18,8 +19,8 @@ const fakeSession = {
 }
 const hosted = process.env.PROOF_TEST_HOSTED === '1'
 const deployed = process.env.PROOF_TEST_BASE_URL ? new URL(process.env.PROOF_TEST_BASE_URL) : undefined
-assert.ok(!deployed || (hosted && deployed.protocol === 'https:' && !deployed.username && !deployed.password
-  && !deployed.search && !deployed.hash), 'Use an HTTPS Studio URL with hosted mode.')
+assert.ok(!deployed || (deployed.protocol === 'https:' && !deployed.username && !deployed.password
+  && !deployed.search && !deployed.hash), 'Use an HTTPS Studio URL.')
 const testPort = hosted ? 5173 : Number(process.env.PROOF_TEST_PORT || 5174)
 const pages = Number(process.env.PROOF_TEST_PAGES || 2)
 assert.ok(Number.isInteger(pages) && pages >= 2 && pages <= 500)
@@ -31,7 +32,7 @@ const db = hosted ? undefined : new PGlite()
 const stored = new Map()
 const disconnected = new WeakSet()
 const bucket = 'studio-proof-private'
-const resultDir = await mkdtemp(resolve('work/proofreading-test-'))
+const resultDir = await mkdtemp(resolve(deployed ? tmpdir() : 'work', 'proofreading-test-'))
 const fixtures = resolve(resultDir, 'input')
 let vite, browser
 let visibleError
@@ -174,11 +175,13 @@ async function createFixture(page) {
     ((await readFile(resolve(fixtures, 'local.pdf'))).length / 1048576).toFixed(1), 'MiB.')
 }
 
-const handler = createProofHandler({ url: 'https://provider.example.test', key: 'local-service', origins: [base], fetcher: fakeSupabase })
+const handler = createProofHandler({ url: 'https://provider.example.test', key: 'local-service', origins: [origin], fetcher: fakeSupabase })
 
 async function context() {
   const result = await browser.newContext({ acceptDownloads: true })
   await result.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined }) })
+  // Specific fixture routes below take precedence. All other Supabase traffic stays blocked in this mode.
+  if (deployed && !hosted) await result.route('https://*.supabase.co/**', (route) => route.abort('blockedbyclient'))
   if (!hosted) await result.route('**/auth/v1/token?*', (route) => route.fulfill({ json: fakeSession }))
   await result.route('**/functions/v1/proofreading', async (route) => {
     if (disconnected.has(result)) { await route.abort('internetdisconnected'); return }
@@ -366,7 +369,7 @@ try {
     }
     await db.query('insert into studio_proof.owners values ($1)', [owner])
   }
-  const existing = hosted && await fetch(base + '/?proofreading=1', { signal: AbortSignal.timeout(5000) })
+  const existing = (hosted || deployed) && await fetch(base + '/?proofreading=1', { signal: AbortSignal.timeout(5000) })
     .then((response) => response.ok).catch(() => false)
   if (deployed) assert.ok(existing, 'The deployed Studio frontend is unavailable.')
   else if (!existing) {

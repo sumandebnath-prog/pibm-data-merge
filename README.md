@@ -55,7 +55,7 @@ npm.cmd install --prefix work/proofreading-test-tools @electric-sql/pglite@0.6.3
 node tools/test-proofreading.mjs
 ```
 
-Set `PROOF_TEST_HOSTED=1` to run against the Supabase project in `.env.local`. Keep the project free of active tasks. The test opens a one-time local sign-in page for the registered owner, then creates and completes two synthetic tasks using that temporary session. It requires API v3 to test republishing on Supabase. To exercise the deployed frontend as well, set `PROOF_TEST_BASE_URL` to its HTTPS Studio URL.
+Set `PROOF_TEST_BASE_URL` to the HTTPS Studio URL to exercise the deployed frontend with isolated synthetic data. This mode intercepts Supabase traffic and saves its outputs under the Windows temporary directory. Set `PROOF_TEST_HOSTED=1` only to run against the real Supabase project in `.env.local`. Keep that project free of active tasks. The hosted test opens a one-time local sign-in page for the registered owner, then creates and completes two synthetic tasks using that temporary session. It requires API v3 to test republishing on Supabase.
 
 ### Enable proofreading on GitHub Pages
 
