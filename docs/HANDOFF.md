@@ -6,7 +6,7 @@ Updated 15 December 2026, Asia/Kolkata. Start with the [Project Bible](PROJECT_B
 
 | Area | State |
 | --- | --- |
-| Application release | GitHub Pages deployed `bb7faba` from `main` on 15 December 2026. Live Chrome exported a synthetic two-page PDF, verified its manifest, and loaded the updated proofreading assets. The earlier full real-data export used `7cbea58`. [Current deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49484470694) |
+| Application release | GitHub Pages deployed `69e237e` from `main` on 15 December 2026. Live Chrome loaded the workbook-download control and verified a synthetic two-page PDF and manifest. The earlier full real-data export used `7cbea58`. [Current deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49488967451) |
 | Published app | GitHub Pages serves PDF generation and the proofreading workspace. The release variable is enabled and the browser configuration references the existing Supabase Free project. [Open Studio](https://sumandebnath-prog.github.io/pibm-data-merge/) · [Open proofreading](https://sumandebnath-prog.github.io/pibm-data-merge/?proofreading=1) |
 | Branding | The Studio header and favicon use the PIBM wordmark from the approved A4 master. The tested build displays the full institute name and uses the blue and gold identity. The PDF export uses the original approved master. |
 | PDF typography | Studio bundles five Geologica weights and TeX Gyre Adventor Bold. The open faces match the reference's typographic roles, and the renderer keeps the original frames, default sizes, and the cutoff superscript. The 354-row demo passed the typography check using these fonts. |
@@ -50,6 +50,8 @@ Newest entries go first. Add the date and requested outcome, the applicable revi
 ### 15 December 2026 · Let reviewers download the original workbook
 
 Added **Download Excel** to the Workbook panel for both invitation types and the owner. The browser saves the original workbook bytes already loaded through the review link. Chrome downloaded the file from both guest roles and matched every byte against the source fixture, including its hidden sheet. Focused workbook-worker checks verified the filename extension for XLSX, legacy XLS, and CSV. The Pages-prefix build passed.
+
+The two-page proofreading regression passed through final export and cleanup. Live Chrome loaded the updated review assets, verified a synthetic PDF and manifest, opened the owner entry point, and checked rejection of an invalid guest invitation. [Pages deployment](https://github.com/sumandebnath-prog/pibm-data-merge/actions/runs/49488967451)
 
 ### 15 December 2026 · Fit the review page and place comments on the PDF
 
