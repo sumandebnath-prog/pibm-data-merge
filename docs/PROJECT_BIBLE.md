@@ -22,6 +22,8 @@ The Studio masthead pairs the PIBM wordmark with the institute and tool names. T
 
 ## Designer workflow
 
+The **PDF builder** header links to the configured proofreading workspace and the A4 master. The setup area pairs the source controls with a **Sample** and **Blank** template viewer. Both images are static UI assets. The sample uses a fictional graduate and never reflects the current workbook. To verify a student, use the actual on-demand match preview, cutout review or generated PDF. Review sections appear as tabs when they contain records. **Return to setup** shows the existing source controls again.
+
 1. Open Studio in a desktop browser. Upload the workbook and check the imported sheets, skipped sheets, row count, and detected batches.
 2. Set **Results cutoff**. The app prints this label in every page footer. Use the workbook itself to choose the records for a release.
 3. Choose one portrait source for each included batch and one shared company logo source. Each source accepts a local folder or a publicly viewable Google Drive folder link. A Drive-synced directory counts as a local folder.
@@ -97,6 +99,7 @@ The manifest is evidence for a specific build. It can identify the student row a
 | File | Responsibility |
 | --- | --- |
 | [index.html](../index.html), [bootstrap.js](../bootstrap.js), [main.js](../main.js) | Selects the Studio or proofreading entry point and manages source inputs, matching review, previews, and export downloads. |
+| [studio-ui.js](../studio-ui.js), [style.css](../style.css), [icons.css](../icons.css) | Presents the template example, source rows, build steps and review sections. The UI uses local Inter and Manrope fonts and Lucide icons. The renderer has its own fonts and A4 master. |
 | [worker.js](../worker.js) | Workbook import and validation, batch inventory, match planning, build orchestration, print-ready PDF eligibility and review state. |
 | [workbook.js](../workbook.js), [image-assets.js](../image-assets.js) | Worksheet schema and row identity, image types, indexed paths, file identity, and labels for choosing files. |
 | [portrait-names.js](../portrait-names.js), [portrait-matching.js](../portrait-matching.js), [logo-matching.js](../logo-matching.js) | Name scoring, candidate ranking, ambiguity checks, asset assignment, and review grouping. |

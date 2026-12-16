@@ -1,4 +1,5 @@
 import './workspace.css'
+import { templateExample } from '../studio-ui.js'
 import {
   clearOwnerSession, configured, getPart, openGuest, ownerSession, partSize, proofCall,
   proofFile, proofUrl, randomSecret, signIn, uploadPart, uploadProofAsset,
@@ -21,6 +22,10 @@ function node(tag, attrs = {}, ...children) {
 }
 
 const button = (label, onClick, style = 'secondary') => node('button', { class: style, type: 'button', onclick: onClick }, label)
+function iconButton(label, icon, click) {
+  return node('button', { type: 'button', class: 'mini', title: label, 'aria-label': label, 'data-icon': icon, onclick: click })
+}
+
 const field = (label, input) => node('label', {}, label, input)
 const status = () => node('p', { role: 'status' })
 const card = (title, ...content) => node('section', { class: 'card proof-card' }, node('h2', {}, title), ...content)
@@ -66,7 +71,10 @@ function ownerSignIn(main, source) {
     } catch (error) { report(line, error.message) }
     finally { submit.disabled = false }
   }
-  main.replaceChildren(card('Proofreading owner sign-in', form))
+  const login = card('Proofreading owner sign-in', form)
+  login.classList.add('login')
+  login.querySelector('h2').dataset.icon = 'key-round'
+  main.replaceChildren(node('div', { class: 'login-layout' }, login, templateExample()))
 }
 
 async function describeFiles(source, run) {
@@ -113,17 +121,21 @@ async function taskList(main, source) {
   let busy = false
   const upload = node('button', { type: 'submit' }, 'Check files')
   form.append(upload)
+  const share = card('Share a Studio proof', form)
+  share.classList.add('share-form')
   main.replaceChildren(card('Proofreading tasks',
     node('div', { class: 'actions' }, node('a', { class: 'button secondary', href: import.meta.env.BASE_URL }, 'Back to Studio'),
       button('Sign out', () => { clearOwnerSession(); ownerSignIn(main, source) })),
-    list, line), card('Share a Studio proof', form))
+    list, line), node('div', { class: 'share-layout' }, share, templateExample()))
 
   try {
     const tasks = await proofCall(context, 'tasks')
     active = tasks.find((task) => task.status !== 'completed')
     for (const task of tasks) {
       const label = { uploading: 'Upload in progress', review: 'In review', cleaning: 'Cleaning up', completed: 'Completed' }[task.status]
-      const item = node('li', {}, node('strong', {}, task.label), node('p', {}, label + ' · ' + task.pages + ' pages · ' + task.issue_count + ' issues'))
+      const item = node('li', { class: 'task-row' },
+        node('span', { class: 'tile', 'data-icon': task.status === 'completed' ? 'circle-check' : 'file-text' }),
+        node('div', {}, node('strong', {}, task.label), node('p', {}, label + ' · ' + task.pages + ' pages · ' + task.issue_count + ' issues')))
       const taskContext = { ...context, task: task.id }
       if (task.status === 'review') item.append(button('Open task', () => openReview(main, taskContext)))
       if (task.status === 'cleaning') item.append(button('Resume cleanup', async () => {
@@ -423,7 +435,10 @@ async function openReview(main, context, localFiles, claimed) {
         return marker
       }))
       pageComments.replaceChildren(...notes.map(({ id, number, data, pending }) => node('li', {},
-        button('Comment ' + number, () => showComment(id)), node('strong', {}, data.author),
+        node('span', { class: 'initial', 'aria-hidden': 'true' },
+          data.author.trim().split(/\s+/u).slice(0, 2).map((word) => word[0]).join('').toUpperCase()),
+        node('strong', {}, data.author),
+        node('button', { type: 'button', 'aria-label': 'Comment ' + number, onclick: () => showComment(id) }, String(number)),
         pending ? node('span', { class: 'proof-pending' }, 'Pending sync') : null, node('p', {}, data.message))))
       commentCount.textContent = notes.length + (notes.length === 1 ? ' comment' : ' comments') + ' on this page'
       noComments.hidden = notes.length > 0
@@ -1178,16 +1193,26 @@ async function openReview(main, context, localFiles, claimed) {
     document.addEventListener('visibilitychange', off)
     heartbeat = setInterval(reconnect, 8000)
 
-    const versionControls = node('div', { class: 'actions', hidden: true },
+    const versionControls = node('div', { class: 'actions versions', hidden: true },
       supportsRevisions ? button('View original proof', () => switchProof(originalProof)) : null,
       supportsRevisions ? button('View latest proof', () => switchProof(published)) : null)
     const controls = node('div', { class: 'actions proof-page-nav' },
-      button('Previous', () => navigate(current.page - 1)), pageInput, node('span', {}, 'of ' + task.pages),
-      button('Next', () => navigate(current.page + 1)), pageFit, button('Reload page', () => showPage(current.page)))
+      iconButton('Previous', 'chevron-left', () => navigate(current.page - 1)), pageInput, node('span', {}, '/ ' + task.pages),
+      iconButton('Next', 'chevron-right', () => navigate(current.page + 1)))
+    const fitControls = node('div', { class: 'actions fit-controls' }, pageFit,
+      iconButton('Reload page', 'rotate-cw', () => showPage(current.page)))
     pageFit.onchange = () => { stage.classList.toggle('proof-fit-width', pageFit.value === 'width'); positionPopover() }
     pageInput.onchange = () => navigate(Number(pageInput.value))
     const markHint = node('span', { class: 'proof-mark-hint' }, 'Click the PDF to pin a comment.')
+    // The toolbar delegates to the original select so draft recovery and marking share one value.
+    const markIcons = { pin: 'map-pin', highlight: 'highlighter', box: 'square', ink: 'pencil' }
+    const markButtons = Array.from(tool.options, ({ value, text }) => iconButton(text, markIcons[value], () => {
+      tool.value = value
+      tool.dispatchEvent(new Event('input', { bubbles: true }))
+      tool.dispatchEvent(new Event('change', { bubbles: true }))
+    }))
     function updateMarkTool() {
+      markButtons.forEach((control, index) => control.setAttribute('aria-pressed', String(index === tool.selectedIndex)))
       layer.classList.toggle('proof-draw', tool.value !== 'pin')
       markHint.textContent = tool.value === 'pin' ? 'Click the PDF to pin a comment.' : 'Drag on the PDF to mark an area.'
     }
@@ -1215,7 +1240,18 @@ async function openReview(main, context, localFiles, claimed) {
           await updateEntries()
         } catch (error) { report(saveLine, error.message) }
       })), node('div', { class: 'proof-review-status' }, handoff, saveLine, draftLine))
-    const comments = node('section', {}, authorSlot, commentCount, noComments, pageComments)
+    const headerActions = top.querySelector('.actions').children
+    headerActions[0].className = 'plain'
+    headerActions[0].dataset.icon = 'arrow-left'
+    headerActions[1].dataset.icon = 'refresh-cw'
+    headerActions[2].className = ''
+    headerActions[2].dataset.icon = context.owner ? 'share-2' : 'send'
+    centrePin.setAttribute('aria-label', centrePin.textContent)
+    centrePin.title = centrePin.textContent
+    centrePin.textContent = 'Add pin'
+    centrePin.className = 'plain'
+    centrePin.dataset.icon = 'plus'
+    const comments = node('section', {}, authorSlot, node('div', { class: 'heading' }, commentCount, centrePin), noComments, pageComments)
     const activity = node('details', { class: 'proof-activity' }, node('summary', {}, 'All review activity'), timeline)
     const finish = context.owner ? node('section', {}, node('h3', {}, 'Share links'),
       node('div', { class: 'actions' }, inviteButton('Create proofreading link', 'review'), inviteButton('Create editing link', 'edit')),
@@ -1237,11 +1273,12 @@ async function openReview(main, context, localFiles, claimed) {
     }
     const workspace = node('div', { class: 'proof-columns' },
       node('section', { class: 'card proof-viewer', 'aria-label': 'Placement PDF' },
-        node('div', { class: 'proof-view-controls' }, controls, versionControls,
-          node('div', { class: 'actions proof-mark-toolbar' }, field('Mark tool', tool), centrePin, markHint)),
-        stage, node('div', { class: 'proof-view-status' }, revisionLine, pageStatus)),
+        node('div', { class: 'proof-view-controls' }, controls,
+          node('div', { class: 'actions proof-mark-toolbar', role: 'group', 'aria-label': 'Annotations' },
+            node('label', { class: 'sr-only' }, 'Mark tool', tool), ...markButtons, markHint), fitControls),
+        stage, node('div', { class: 'proof-view-status' }, revisionLine, versionControls, pageStatus)),
       node('aside', { class: 'card proof-inspector', 'aria-label': 'Review tools' },
-        node('div', { class: 'actions proof-panel-buttons', role: 'group', 'aria-label': 'Review tools' }, ...panelButtons.values()),
+        node('div', { class: 'tabs proof-panel-buttons', role: 'group', 'aria-label': 'Review tools' }, ...panelButtons.values()),
         node('div', { class: 'proof-panel-body' }, ...panels.values(), activity)))
     showPanel('Comments')
     report(line, '')
@@ -1288,6 +1325,13 @@ export function startWorkspace(source) {
   const guest = url.searchParams.has('guest')
   if (source) history.replaceState(null, '', proofUrl())
   document.getElementById('templateLink').hidden = true
+  const builderLink = document.getElementById('builderLink')
+  builderLink.removeAttribute('aria-current')
+  builderLink.href = import.meta.env.BASE_URL
+  const proofLink = document.getElementById('proofLink')
+  proofLink.removeAttribute('href')
+  proofLink.setAttribute('aria-current', 'page')
+  proofLink.hidden = false
   main.classList.add('proof-workspace')
   if (!configured) {
     main.replaceChildren(card('Proofreading setup', node('p', {}, 'Add the Supabase Project URL and publishable key to .env.local.')))

@@ -18,18 +18,18 @@ Open a terminal in this folder and run the following commands. The local workflo
 
 Open the loopback URL printed by Vite in desktop Chrome or Edge. Run `npm.cmd run build` to create the static website in `dist/`.
 
-1. Upload the workbook. Review the detected batches and the imported and skipped sheets.
+1. In **PDF builder**, choose the workbook. Review the detected batches and the imported and skipped sheets. **Template preview** switches between a fictional example and the blank artwork. The example stays the same when you change your workbook.
 2. Enter the results cutoff label, for example `1st December 2026`. It is a publishing label and does not filter the workbook.
-3. Choose one portrait folder per batch and one shared logo folder. A source can be local or a Drive link. If the app needs a manual logo choice, use **Company logo review** once for all students with that company and workbook logo setting.
+3. Expand each **Image sources** row to choose one portrait folder per batch and one shared logo folder. Use either a local folder or a public Drive link for each source. If the app needs a manual logo choice, use **Company logos** once for all students with that company and workbook logo setting.
 4. Select **Check and build PDF**. Under **Similar photo names to review**, each row shows its auto-selected photo. Use **Preview on template** to inspect it. If the full build has blocking issues, the same button shows a one-page draft with any unavailable logo or text left blank. If you choose a different file or resolve an ambiguous match, run the check again. For new cutouts, review each placement page, choose **Approve cutout**, then choose **Export reviewed PDF**.
-5. Use **Exclude from PDF** on a flagged student to omit that student's page from this build. Use **Restore student** under **Excluded from this PDF** to include them again, then rebuild. The manifest lists the deliberately excluded rows.
+5. Use **Exclude from PDF** on a flagged student to omit that student's page from this build. Use **Restore student** under **Excluded** to include them again, then rebuild. The manifest lists the deliberately excluded rows. **Return to setup** brings the workbook and source controls back into view.
 6. Save the PDF and manifest together. Follow the [publication checks](#before-publishing-a-student-pdf) for the intended student release.
 
 Studio embeds portrait colors as high-quality JPEG and keeps cutout transparency and logos lossless. If an export still reaches the 320 MiB prepared-image limit, build smaller selections.
 
 ### Local setup for the proofreading pilot
 
-On the live site, choose **Proofreading tasks** or **Share for proofreading** after exporting a PDF. The registered owner signs in with the Studio owner account. Reviewers open their invitation links directly. For local development, add these settings to the Git-ignored `.env.local`. Use the Project URL and the browser publishable key from the Supabase project's Connect dialog or API Keys settings. Restart Vite after editing the file. [Live proofreading workspace](https://sumandebnath-prog.github.io/pibm-data-merge/?proofreading=1)
+Choose **Proofreading** in the header or **Share for proofreading** after exporting a PDF. The registered owner signs in with the Studio owner account. Reviewers open their invitation links directly. For local development, add these settings to the Git-ignored `.env.local`. Use the Project URL and the browser publishable key from the Supabase project's Connect dialog or API Keys settings. Restart Vite after editing the file. [Live proofreading workspace](https://sumandebnath-prog.github.io/pibm-data-merge/?proofreading=1)
 
 In the review workspace, **Fit page** shows the whole PDF and **Fit width** enlarges it for closer reading. Click to place a pin or choose a mark tool and drag on the page. Write in the comment box that opens beside the mark and select **Save issue**. Repeat for each issue. Reopen a saved comment from its number on the PDF or from **Comments**. Use **Workbook** to read the source or select **Download Excel** to save the complete original file, including hidden sheets. Both invitation types can download the original. Use **Corrections** for editing. The owner uses **Share task** to create links and finish the proof. Reviewers use **Send handoff** in the task bar when they are done.
 

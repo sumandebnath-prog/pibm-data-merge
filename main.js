@@ -1,8 +1,9 @@
-import './style.css'
+import { describeFiles, initBuilder, present, reviewCount, showReview, sourceFields } from './studio-ui.js'
 import templateUrl from './output/pdf/placement-template.pdf?url'
 
 const $ = (id) => document.getElementById(id)
 $('templateLink').href = templateUrl
+initBuilder()
 let worker
 let validWorkbook = false
 let studentCount = 0
@@ -75,6 +76,7 @@ function invalidateBuild(message) {
   renderIssuePage()
   renderMatchPage()
   renderLogoReview()
+  present($('reviews').hidden ? 'setup' : 'review')
 }
 
 function exclusionButton(entry, restore = false) {
@@ -82,6 +84,7 @@ function exclusionButton(entry, restore = false) {
   button.type = 'button'
   button.className = 'secondary'
   button.dataset.studentSelection = ''
+  button.dataset.icon = restore ? 'corner-up-left' : 'user-minus'
   button.textContent = restore ? 'Restore student' : 'Exclude from PDF'
   const name = entry.name || entry.studentName
   button.setAttribute('aria-label', restore ? 'Restore ' + name : 'Exclude ' + name + ' from PDF')
@@ -99,6 +102,7 @@ function setExclusion(entry, exclude) {
   invalidateBuild(change + (includedCount() ? ' Select Check and build PDF to apply it.' : ' Restore at least one student to build a PDF.'))
   updateBuildButton()
   renderExcludedStudents()
+  if ($('reviews').hidden) present('setup')
 }
 
 function renderExcludedStudents() {
@@ -107,6 +111,7 @@ function renderExcludedStudents() {
   const start = excludedPage * issuePageSize
   const end = Math.min(start + issuePageSize, entries.length)
   $('excludedStudents').hidden = !entries.length
+  reviewCount('excludedStudents', entries.length)
   $('excludedCount').textContent = entries.length ? entries.length.toLocaleString() + ' of ' + studentCount.toLocaleString()
     + ' students excluded from this PDF.' : ''
   $('excludedNavigation').hidden = entries.length <= issuePageSize
@@ -141,6 +146,7 @@ function assetPicker({ files, selected, title, searchLabel, fieldLabel, noun, on
   const picker = document.createElement('details')
   const summary = document.createElement('summary')
   summary.textContent = title
+  summary.dataset.icon = 'file-search'
   picker.className = 'photo-picker'
   picker.append(summary)
   picker.addEventListener('toggle', () => {
@@ -190,9 +196,10 @@ function renderIssuePage() {
   const start = issuePage * issuePageSize
   const end = Math.min(start + issuePageSize, issues.length)
   $('issues').hidden = !issues.length
+  reviewCount('issues', issues.length)
   $('reviewHint').hidden = !issues.some((issue) => issue.review)
   $('issuesCount').textContent = issues.length
-    ? issues.length.toLocaleString() + ' blocking issue(s). Showing ' + (start + 1) + '–' + end + '.'
+    ? issues.length.toLocaleString() + (issues.length === 1 ? ' blocking issue' : ' blocking issues') + ' · Showing ' + (start + 1) + '–' + end
     : ''
   $('issueList').start = start + 1
   $('issueNavigation').hidden = issues.length <= issuePageSize
@@ -202,10 +209,11 @@ function renderIssuePage() {
     const item = document.createElement('li')
     const waitingForCheck = issue.review && uncheckedPhotoChoices.has(issue.rowId)
     item.classList.toggle('review-required', !waitingForCheck)
-    const where = [issue.sheet, issue.row && 'row ' + issue.row, issue.batch, issue.name, issue.roll].filter(Boolean)
+    const where = [issue.batch, issue.sheet, issue.row && 'Row ' + issue.row, issue.roll].filter(Boolean)
     const message = document.createElement('p')
-    message.textContent = (where.length ? where.join(' · ') + ' — ' : '') + issue.message
-    item.append(reviewStatus(waitingForCheck ? 'Selection to recheck' : 'Action required'), message)
+    message.textContent = issue.message
+    item.append(reviewHeading(issue.name || 'Workbook issue', where.join(' · '),
+      reviewStatus(waitingForCheck ? 'Selection to recheck' : 'Action required'), issue.name ? 'user-round' : 'book-open'), message)
     if (issue.review) {
       const { rowId, choices } = issue.review
       const label = document.createElement('label')
@@ -267,6 +275,22 @@ function reviewStatus(text) {
   return marker
 }
 
+function reviewHeading(name, location, badge, icon) {
+  const heading = document.createElement('div')
+  heading.className = 'review-heading'
+  const tile = document.createElement('span')
+  tile.className = 'tile'
+  tile.dataset.icon = icon
+  const identity = document.createElement('div')
+  const title = document.createElement('h3')
+  title.textContent = name
+  const detail = document.createElement('small')
+  detail.textContent = location
+  identity.append(title, detail)
+  heading.append(tile, identity, badge)
+  return heading
+}
+
 function chooseLogo(groupId, id) {
   if (id) logoChoices.set(groupId, id)
   else logoChoices.delete(groupId)
@@ -312,6 +336,7 @@ function renderLogoReview() {
   const end = Math.min(start + issuePageSize, entries.length)
   const blocked = entries.filter((entry) => entry.message && !uncheckedLogoChoices.has(entry.id)).length
   $('companyLogos').hidden = !entries.length
+  reviewCount('companyLogos', entries.length)
   $('companyLogosCount').textContent = entries.length ? blocked + (blocked === 1 ? ' logo needs a choice' : ' logos need a choice')
     + ' · Showing ' + (start + 1) + '–' + end + ' of ' + entries.length : ''
   $('companyLogoNavigation').hidden = entries.length <= issuePageSize
@@ -326,16 +351,13 @@ function renderLogoReview() {
     const automatic = !entry.message && !waiting && entry.method !== 'reviewed'
     item.classList.toggle('review-required', Boolean(required))
     item.classList.toggle('review-auto', automatic)
-    item.append(reviewStatus(waiting ? 'Selection to recheck' : required ? 'Action required' : automatic ? 'Auto-selected' : 'Selected manually'))
-    const title = document.createElement('h3')
-    title.textContent = entry.company
-    const description = document.createElement('p')
+    const badge = reviewStatus(waiting ? 'Selection to recheck' : required ? 'Action required' : automatic ? 'Auto-selected' : 'Selected manually')
     const count = entry.message ? entry.students.length : entry.count
-    description.textContent = count + (count === 1 ? ' student' : ' students')
-    if (entry.logo && !waiting) description.textContent += ' · ' + entry.logo
-    if (automatic) description.textContent += ' · ' + entry.method
-    if (waiting && selectedFile) description.textContent += ' · ' + selectedFile.label
-    item.append(title, description)
+    let description = count + (count === 1 ? ' student' : ' students')
+    if (entry.logo && !waiting) description += ' · ' + entry.logo
+    if (automatic) description += ' · ' + entry.method
+    if (waiting && selectedFile) description += ' · ' + selectedFile.label
+    item.append(reviewHeading(entry.company, description, badge, 'building-2'))
     if (required) {
       const problem = document.createElement('p')
       problem.textContent = entry.message
@@ -380,6 +402,7 @@ function renderMatchPage() {
   const start = matchPage * issuePageSize
   const end = Math.min(start + issuePageSize, matches.length)
   $('photoMatches').hidden = !matches.length
+  reviewCount('photoMatches', matches.length)
   $('photoMatchesCount').textContent = matches.length
     ? matches.length.toLocaleString() + (matches.length === 1 ? ' similar match' : ' similar matches')
       + ' · Showing ' + (start + 1) + '–' + end : ''
@@ -390,10 +413,10 @@ function renderMatchPage() {
     const item = document.createElement('li')
     const waitingForCheck = uncheckedPhotoChoices.has(match.rowId)
     item.classList.toggle('review-auto', !waitingForCheck)
-    item.append(reviewStatus(waitingForCheck ? 'Selection to recheck' : 'Auto-selected'))
+    const location = 'Batch ' + match.batch + ' · ' + match.sheet + ', row ' + match.row + ' · PDF page ' + match.page
+    item.append(reviewHeading(match.name, location, reviewStatus(waitingForCheck ? 'Selection to recheck' : 'Auto-selected'), 'user-round'))
     const details = document.createElement('dl')
     const values = [
-      ['Name in Excel', match.name],
       ['Auto-selected photo', match.photo],
       ['Confidence', match.confidence + '%'],
     ]
@@ -406,16 +429,15 @@ function renderMatchPage() {
     }
     const reason = document.createElement('p')
     reason.textContent = match.message
-    const location = document.createElement('p')
-    location.textContent = 'Batch ' + match.batch + ' · ' + match.sheet + ', row ' + match.row + ' · PDF page ' + match.page
     const preview = document.createElement('button')
+    preview.dataset.icon = 'scan-eye'
     preview.type = 'button'
     preview.className = 'secondary match-preview-button'
     preview.textContent = 'Preview on template'
     preview.setAttribute('aria-label', 'Preview on template for ' + match.name + ', page ' + match.page)
     preview.setAttribute('aria-haspopup', 'dialog')
     preview.onclick = () => openMatchPreview(match)
-    item.append(details, reason, location, preview)
+    item.append(details, reason, preview)
     const savedFile = reviewFiles.get(searchKey(match.batch))?.find(({ id }) => id === photoChoices.get(match.rowId))
     if (savedFile) item.append(choiceNote(savedFile.label, match.rowId))
     item.append(photoPicker(match.batch, match.rowId, match.photoId))
@@ -506,24 +528,10 @@ function showPhotoMatches(matches = [], files = new Map(), reviewId, draft = fal
 $('previousPhotoMatches').onclick = () => { matchPage--; renderMatchPage() }
 $('nextPhotoMatches').onclick = () => { matchPage++; renderMatchPage() }
 
-function folderFields(name, description) {
-  const section = document.createElement('fieldset')
-  section.className = 'source'
-  section.innerHTML = '<legend></legend><label>Local folder<input type="file" webkitdirectory multiple></label>'
-    + '<label>Public Google Drive folder link<input type="url" placeholder="https://drive.google.com/drive/folders/…"></label>'
-  section.querySelector('legend').textContent = name
-  if (description) {
-    const hint = document.createElement('p')
-    hint.textContent = description
-    section.append(hint)
-  }
-  return section
-}
-
 function setupSources(batchNames) {
   batches = batchNames
-  $('portraitSources').replaceChildren(...batches.map((batch) => folderFields('Batch ' + batch)))
-  $('logoSource').replaceChildren(folderFields('Shared company logos', 'Clear filename variations match automatically. Use Company logo review to choose a different file.'))
+  $('portraitSources').replaceChildren(...batches.map((batch) => sourceFields('Batch ' + batch)))
+  $('logoSource').replaceChildren(sourceFields('Shared company logos', 'Clear filename variations match automatically. Use Company logo review to choose a different file.'))
 }
 
 const includedCount = () => studentCount - excludedStudents.size
@@ -563,6 +571,7 @@ function discardGeneratedWork() {
   showLogoReview()
   showIssues([])
   $('jobStatus').textContent = ''
+  present('setup')
 }
 
 function updateCutoutControls() {
@@ -570,7 +579,12 @@ function updateCutoutControls() {
   const current = entries[index]
   const approved = entries.filter((entry) => entry.decision === 'approved').length
   const navigating = busy || preview === 'loading' || deciding
-  $('cutoutCount').textContent = approved.toLocaleString() + ' of ' + entries.length.toLocaleString() + ' new cutouts approved'
+  $('cutoutCount').textContent = approved.toLocaleString() + ' of ' + entries.length.toLocaleString()
+    + (entries.length === 1 ? ' new cutout approved' : ' new cutouts approved')
+  $('cutoutBadge').textContent = { approved: 'Approved', replace: 'Needs replacement', pending: 'Pending' }[current.decision]
+  $('cutoutBadge').dataset.state = current.decision
+  $('cutoutProgress').max = entries.length
+  $('cutoutProgress').value = approved
   $('cutoutStudent').disabled = navigating
   $('previousCutout').disabled = navigating || index === 0
   $('nextCutout').disabled = navigating || index === entries.length - 1
@@ -600,6 +614,7 @@ function reviewCutouts(data) {
   $('cutoutStudent').replaceChildren(...data.entries.map((entry) => new Option(
     entry.studentName + ' · Batch ' + entry.batch + ' · Page ' + entry.page,
   )))
+  present('cutouts')
   $('cutoutReview').hidden = false
   updateMatchPreviewButtons()
   requestCutoutPreview(0)
@@ -709,9 +724,11 @@ function makeWorker() {
       updateBuildButton()
       renderExcludedStudents()
       $('matchConfidencePolicy').textContent = 'A single, unambiguous name match can be selected automatically at ' + data.minimumConfidence + '% or higher. Lower scores require a manual choice.'
-      $('workbookStatus').textContent = data.count.toLocaleString() + ' student rows · ' + data.batches.length
-        + ' batches' + (data.recognizedSheets.length ? '. Imported sheets: ' + data.recognizedSheets.join(', ') : '')
-        + (data.ignoredSheets.length ? '. Skipped sheets: ' + data.ignoredSheets.join(', ') : '')
+      $('workbookStatus').textContent = data.count.toLocaleString() + (data.count === 1 ? ' student' : ' students')
+        + ' · ' + data.batches.length + (data.batches.length === 1 ? ' batch' : ' batches')
+        + (data.recognizedSheets.length ? ' · ' + data.recognizedSheets.join(', ') : '')
+        + (data.ignoredSheets.length ? ' · Skipped sheets: ' + data.ignoredSheets.join(', ') : '')
+      $('imported').hidden = !validWorkbook
       $('assets').hidden = !validWorkbook
       $('export').hidden = false
       setupSources(data.batches)
@@ -719,22 +736,27 @@ function makeWorker() {
     } else if (data.type === 'issues') {
       $('jobStatus').textContent = 'Quality checks blocked this export.' + (data.logoIssues ? ' See Company logo review.' : '')
       showIssues(data.issues)
+      showReview()
       updateMatchPreviewButtons()
     } else if (data.type === 'reviewCutouts') {
-      $('jobStatus').textContent = 'Review the new cutouts below before exporting.'
+      $('jobStatus').textContent = 'Review the new cutouts before exporting.'
       reviewCutouts(data)
     } else if (data.type === 'finished') {
       matchReviewId = undefined
       clearCutoutReview()
       const excludedCount = data.manifest.excludedStudents.length
-      $('jobStatus').textContent = data.manifest.pages.length.toLocaleString() + ' pages passed the quality checks.'
+      $('jobStatus').textContent = data.manifest.pages.length.toLocaleString()
+        + (data.manifest.pages.length === 1 ? ' page passed the quality checks.' : ' pages passed the quality checks.')
         + (excludedCount ? ' ' + excludedCount.toLocaleString() + (excludedCount === 1 ? ' student excluded.' : ' students excluded.') : '')
         + (currentMatches.length ? ' Review the similar photo names below.' : '')
+      present('ready')
       finishedPdf = addDownload('pdf', data.pdf, 'application/pdf')
       finishedManifest = addDownload('manifest', JSON.stringify(data.manifest, null, 2), 'application/json')
+      describeFiles(data.manifest, finishedPdf)
       $('shareProof').hidden = !import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
       updateMatchPreviewButtons()
     } else if (data.type === 'fatal') {
+      present('setup')
       $('jobStatus').textContent = data.message
       $('export').hidden = false
     }
@@ -748,6 +770,7 @@ function makeWorker() {
     setBusy(false)
     $('export').hidden = false
     $('progress').hidden = true
+    present('setup')
     $('jobStatus').textContent = event.message || 'The browser worker stopped. Re-import the workbook.'
   }
   return active
@@ -761,11 +784,8 @@ $('shareProof').onclick = async () => {
 }
 
 if (import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY) {
-  const link = document.createElement('a')
-  link.className = 'button secondary'
-  link.href = '?proofreading=1'
-  link.textContent = 'Proofreading tasks'
-  document.querySelector('main').append(link)
+  $('proofLink').href = '?proofreading=1'
+  $('proofLink').hidden = false
 }
 
 function importWorkbook(keepExclusions = false) {
@@ -788,6 +808,11 @@ function importWorkbook(keepExclusions = false) {
   $('assets').hidden = true
   $('export').hidden = false
   $('jobStatus').textContent = ''
+  present('setup')
+  $('imported').hidden = true
+  $('workbookRow').classList.add('selected')
+  $('fileName').textContent = file.name
+  $('buildFile').textContent = file.name
   $('workbookStatus').textContent = 'Reading ' + file.name + '…'
   setBusy(true)
   worker.postMessage({ action: 'import', file, defaultBatch: $('defaultBatch').value })
@@ -824,6 +849,7 @@ $('generate').onclick = () => {
   showLogoReview()
   showIssues([])
   setBusy(true)
+  present('progress')
   $('jobStatus').textContent = 'Preparing ' + includedCount().toLocaleString() + ' students…'
   worker.postMessage({
     action: 'generate', date: $('cutoff').value.trim(), photoChoices, logoChoices, excludedRowIds: [...excludedStudents.keys()],

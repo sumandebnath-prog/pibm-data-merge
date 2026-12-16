@@ -1,132 +1,298 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PIBM Placement PDF Studio</title>
-  <meta name="description" content="Check placement data and generate placement PDFs for Pune Institute of Business Management.">
-  <meta name="theme-color" content="#075072">
-  <link rel="icon" type="image/png" sizes="64x64" href="/brand/pibm-icon.png">
-</head>
-<body>
-  <header>
-    <div class="wrap masthead">
-      <div class="brand-lockup">
-        <img class="brand-wordmark" src="/brand/pibm-wordmark.png" alt="" width="415" height="147">
-        <div class="brand-title">
-          <p>Pune Institute of Business Management</p>
-          <h1>Placement PDF Studio</h1>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PIBM Placement PDF Studio</title>
+    <meta
+      name="description"
+      content="Check placement data and generate placement PDFs for Pune Institute of Business Management."
+    />
+    <meta name="theme-color" content="#235ae4" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/brand/pibm-icon.png" />
+  </head>
+  <body>
+    <header>
+      <div class="masthead">
+        <div class="brand-lockup">
+          <img class="brand-wordmark" src="/brand/pibm-wordmark.png" alt="PIBM" width="415" height="147" />
+          <div class="brand-title">
+            <h1>Placement PDF Studio</h1>
+            <small>Pune Institute of Business Management</small>
+          </div>
+        </div>
+        <nav aria-label="Workspace">
+          <a id="builderLink" data-icon="panels-top-left" aria-current="page">PDF builder</a>
+          <a id="proofLink" data-icon="message-square-text" aria-label="Proofreading tasks" hidden
+            >Proofreading</a
+          >
+        </nav>
+        <a id="templateLink" target="_blank" rel="noopener" aria-label="View A4 template"
+          >A4 template <span aria-hidden="true">↗</span></a
+        >
+      </div>
+    </header>
+    <main>
+      <div id="builder" data-view="setup">
+        <div class="page-title">
+          <div>
+            <h2 id="viewTitle">Create placement PDF</h2>
+            <p id="viewDescription">Set up your workbook and images, then check the results before export.</p>
+          </div>
+          <ol id="steps" aria-label="Build progress">
+            <li aria-current="step"><span>1</span>Setup</li>
+            <li><span>2</span>Quality check</li>
+            <li><span>3</span>Export</li>
+          </ol>
+        </div>
+        <div class="build-grid">
+          <div id="setup" class="stack">
+            <section class="card" aria-labelledby="workbookTitle">
+              <div class="heading">
+                <h2 id="workbookTitle" data-icon="book-open">Workbook</h2>
+                <span id="imported" class="pill" data-icon="circle-check" hidden>Imported</span>
+              </div>
+              <label class="file-row" id="workbookRow">
+                <input
+                  id="workbook"
+                  class="sr-only"
+                  aria-label="Excel workbook"
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                />
+                <img src="/brand/xls.svg" width="37" height="37" alt="" />
+                <span class="file-copy">
+                  <strong id="fileName">Choose a workbook</strong>
+                  <span id="workbookStatus" role="status">XLSX, XLS or CSV · Up to 5,000 students</span>
+                </span>
+                <span class="compact-button" data-icon="refresh-cw"><span>Replace</span></span>
+              </label>
+              <div class="fields">
+                <label
+                  >Batch for unlabelled rows <span>Optional</span
+                  ><input id="defaultBatch" placeholder="e.g. 2025-27"
+                /></label>
+                <label
+                  >Results cutoff<span class="dated" data-icon="calendar-days"
+                    ><input id="cutoff" placeholder="1st December 2026" /></span
+                ></label>
+              </div>
+            </section>
+            <section class="card" aria-labelledby="assetsTitle">
+              <h2 id="assetsTitle" data-icon="folder-open">Image sources</h2>
+              <div id="assets" hidden>
+                <div id="portraitSources"></div>
+                <div id="logoSource"></div>
+              </div>
+              <p class="info empty-assets" data-icon="folder">
+                Choose a workbook to see the batches and connect their portrait folders.
+              </p>
+            </section>
+            <button class="build placeholder" data-icon="file-check-2" disabled>Check and build PDF</button>
+          </div>
+          <div id="templateSlot"></div>
+          <section id="export" hidden aria-labelledby="exportTitle">
+            <h2 id="exportTitle" data-icon="list-checks">Build summary</h2>
+            <p id="buildFile"></p>
+            <p id="jobStatus" role="status"></p>
+            <progress id="progress" hidden aria-label="Build progress"></progress>
+            <div class="download-row">
+              <span class="tile" data-icon="file-text"></span>
+              <span class="file-copy"
+                ><strong>PIBM-Placement-Results.pdf</strong><small id="pdfDetails"></small
+              ></span>
+              <a id="pdf" class="button" data-icon="download" hidden download="PIBM-Placement-Results.pdf"
+                >Download PDF</a
+              >
+            </div>
+            <div class="download-row">
+              <span class="tile" data-icon="braces"></span>
+              <span class="file-copy"
+                ><strong>PIBM-Page-Manifest.json</strong><small id="manifestDetails"></small
+              ></span>
+              <a
+                id="manifest"
+                class="button secondary"
+                data-icon="download"
+                hidden
+                download="PIBM-Page-Manifest.json"
+                >Download page manifest</a
+              >
+            </div>
+            <p class="info publication" data-icon="shield-check">
+              Keep the manifest with the PDF. Check flagged portraits and workbook values before publication.
+            </p>
+            <button id="shareProof" class="secondary" data-icon="send" type="button" hidden>
+              Share for proofreading
+            </button>
+            <button id="generate" class="build" data-icon="file-check-2" type="button">
+              Check and build PDF
+            </button>
+            <button id="cancel" type="button" class="secondary" hidden>Cancel</button>
+            <a id="report" class="button secondary" data-icon="download" hidden download="PIBM-QC-Issues.json"
+              >Download QC report</a
+            >
+            <button id="backToSetup" class="plain" data-icon="arrow-left" type="button">
+              Return to setup
+            </button>
+          </section>
+          <p class="privacy" data-icon="shield-check">PDF generation runs locally in your browser.</p>
+          <section id="reviews" class="card" aria-label="Quality checks" hidden>
+            <div class="tabs" role="group" aria-label="Review sections">
+              <button type="button" aria-controls="issues" hidden>Issues <span></span></button>
+              <button type="button" aria-controls="companyLogos" hidden>Company logos <span></span></button>
+              <button type="button" aria-controls="photoMatches" hidden>Similar names <span></span></button>
+              <button type="button" aria-controls="excludedStudents" hidden>Excluded <span></span></button>
+            </div>
+            <section class="review-panel" id="issues" hidden aria-labelledby="issuesTitle">
+              <h2 id="issuesTitle">Issues to resolve</h2>
+              <p id="issuesCount"></p>
+              <p id="reviewHint" hidden>
+                Choose the correct portrait or exclude the student, then select
+                <strong>Check and build PDF</strong> again.
+              </p>
+              <ol id="issueList"></ol>
+              <div id="issueNavigation" class="actions" hidden>
+                <button id="previousIssues" class="secondary" type="button">Previous issues</button>
+                <button id="nextIssues" class="secondary" type="button">Next issues</button>
+              </div>
+            </section>
+            <section class="review-panel" id="companyLogos" hidden aria-labelledby="companyLogosTitle">
+              <h2 id="companyLogosTitle">Company logo review</h2>
+              <p id="companyLogosCount" role="status"></p>
+              <ul id="companyLogoList" class="photo-match-list"></ul>
+              <div id="companyLogoNavigation" class="actions" hidden>
+                <button id="previousCompanyLogos" class="secondary" type="button">Previous logos</button>
+                <button id="nextCompanyLogos" class="secondary" type="button">Next logos</button>
+              </div>
+            </section>
+            <section class="review-panel" id="photoMatches" hidden aria-labelledby="photoMatchesTitle">
+              <h2 id="photoMatchesTitle">Similar photo names to review</h2>
+              <p>
+                These photos are already selected. Review is optional. Confidence reflects how closely the
+                names match.
+              </p>
+              <p id="matchConfidencePolicy"></p>
+              <p id="photoMatchesCount" role="status"></p>
+              <p id="photoMatchPreviewHint" hidden></p>
+              <ul id="photoMatchList" class="photo-match-list"></ul>
+              <div id="photoMatchNavigation" class="actions" hidden>
+                <button id="previousPhotoMatches" class="secondary" type="button">Previous matches</button>
+                <button id="nextPhotoMatches" class="secondary" type="button">Next matches</button>
+              </div>
+            </section>
+            <section
+              class="review-panel"
+              id="excludedStudents"
+              hidden
+              aria-labelledby="excludedStudentsTitle"
+            >
+              <h2 id="excludedStudentsTitle">Excluded from this PDF</h2>
+              <p id="excludedCount" role="status"></p>
+              <ul id="excludedList" class="photo-match-list"></ul>
+              <div id="excludedNavigation" class="actions" hidden>
+                <button id="previousExcluded" class="secondary" type="button">Previous exclusions</button>
+                <button id="nextExcluded" class="secondary" type="button">Next exclusions</button>
+              </div>
+            </section>
+          </section>
+          <section class="cutouts" id="cutoutReview" hidden aria-labelledby="cutoutReviewTitle">
+            <div class="cutout-layout">
+              <div class="cutout-controls card stack">
+                <div class="heading">
+                  <h2 id="cutoutReviewTitle" data-icon="user-round">Student portrait</h2>
+                  <span id="cutoutBadge" class="pill"></span>
+                </div>
+                <p id="cutoutCount" role="status"></p>
+                <progress id="cutoutProgress" aria-label="Cutouts approved"></progress>
+                <select id="cutoutStudent" aria-labelledby="cutoutReviewTitle"></select>
+                <div class="actions">
+                  <button type="button" class="secondary" id="previousCutout">Previous</button>
+                  <button type="button" class="secondary" id="nextCutout">Next</button>
+                </div>
+                <p id="currentCutout"></p>
+                <div class="actions">
+                  <button type="button" id="approveCutout" data-icon="check">Approve cutout</button>
+                  <button type="button" class="secondary" id="replaceCutout" data-icon="replace">
+                    Needs replacement
+                  </button>
+                  <button
+                    type="button"
+                    class="secondary"
+                    id="excludeCutout"
+                    data-icon="user-minus"
+                    data-student-selection
+                  >
+                    Exclude from PDF
+                  </button>
+                </div>
+                <p id="cutoutStatus" role="status"></p>
+                <button type="button" class="secondary" id="retryCutout" hidden>Reload preview</button>
+                <button type="button" id="exportReviewed" data-icon="file-check-2" disabled>
+                  Export reviewed PDF
+                </button>
+              </div>
+              <div class="studio">
+                <div class="heading">
+                  <h2 data-icon="scan-eye">Cutout preview</h2>
+                  <button type="button" class="expand secondary" id="expandCutout" data-icon="expand" aria-label="Expand cutout preview"></button>
+                </div>
+                <div id="cutoutPreview" class="cutout-preview"></div>
+                <small>A4 · 210 × 297 mm</small>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
-      <a id="templateLink" class="button secondary template-link" target="_blank" rel="noopener">View A4 template</a>
-    </div>
-  </header>
-  <main class="wrap">
-    <section class="card" aria-labelledby="workbookTitle">
-      <h2 id="workbookTitle">Workbook</h2>
-      <div class="row">
-        <label>Excel workbook<input id="workbook" type="file" accept=".xlsx,.xls,.csv"></label>
-        <label>Batch for unlabelled rows <span>Optional</span><input id="defaultBatch" placeholder="2025-27"></label>
-        <label>Results cutoff<input id="cutoff" placeholder="1st December 2026"></label>
-      </div>
-      <p id="workbookStatus" role="status">Choose an Excel file to detect the batches.</p>
-    </section>
-    <section class="card" id="assets" hidden aria-labelledby="assetsTitle">
-      <h2 id="assetsTitle">Image sources</h2>
-      <p>Use one local folder or publicly viewable Google Drive folder per batch. The app checks full names first and flags clear variations, such as missing middle names, for review. Roll numbers are optional.</p>
-      <div id="portraitSources" class="source-grid"></div>
-      <div id="logoSource" class="source-grid"></div>
-    </section>
-    <section class="card" id="export" hidden aria-labelledby="exportTitle">
-      <h2 id="exportTitle">Quality check and export</h2>
-      <p>Opaque portraits are processed in this browser. Approve each new cutout on the template before exporting.</p>
-      <div class="actions">
-        <button id="generate" type="button">Check and build PDF</button>
-        <button id="cancel" type="button" class="secondary" hidden>Cancel</button>
-        <a id="pdf" class="button" hidden download="PIBM-Placement-Results.pdf">Download PDF</a>
-        <a id="manifest" class="button secondary" hidden download="PIBM-Page-Manifest.json">Download page manifest</a>
-        <a id="report" class="button secondary" hidden download="PIBM-QC-Issues.json">Download QC report</a>
-        <button id="shareProof" class="secondary" type="button" hidden>Share for proofreading</button>
-      </div>
-      <progress id="progress" hidden></progress>
-      <p id="jobStatus" role="status"></p>
-    </section>
-    <section class="card" id="excludedStudents" hidden aria-labelledby="excludedStudentsTitle">
-      <h2 id="excludedStudentsTitle">Excluded from this PDF</h2>
-      <p id="excludedCount" role="status"></p>
-      <ul id="excludedList" class="photo-match-list"></ul>
-      <div id="excludedNavigation" class="actions" hidden>
-        <button id="previousExcluded" class="secondary" type="button">Previous exclusions</button>
-        <button id="nextExcluded" class="secondary" type="button">Next exclusions</button>
-      </div>
-    </section>
-    <section class="card" id="companyLogos" hidden aria-labelledby="companyLogosTitle">
-      <h2 id="companyLogosTitle">Company logo review</h2>
-      <p id="companyLogosCount" role="status"></p>
-      <ul id="companyLogoList" class="photo-match-list"></ul>
-      <div id="companyLogoNavigation" class="actions" hidden>
-        <button id="previousCompanyLogos" class="secondary" type="button">Previous logos</button>
-        <button id="nextCompanyLogos" class="secondary" type="button">Next logos</button>
-      </div>
-    </section>
-    <section class="card" id="photoMatches" hidden aria-labelledby="photoMatchesTitle">
-      <h2 id="photoMatchesTitle">Similar photo names to review</h2>
-      <p>These photos are already selected. Review is optional. Confidence reflects how closely the names match.</p>
-      <p id="matchConfidencePolicy"></p>
-      <p id="photoMatchesCount" role="status"></p>
-      <p id="photoMatchPreviewHint" hidden></p>
-      <ul id="photoMatchList" class="photo-match-list"></ul>
-      <div id="photoMatchNavigation" class="actions" hidden>
-        <button id="previousPhotoMatches" class="secondary" type="button">Previous matches</button>
-        <button id="nextPhotoMatches" class="secondary" type="button">Next matches</button>
-      </div>
-    </section>
-    <section class="card" id="cutoutReview" hidden aria-labelledby="cutoutReviewTitle">
-      <h2 id="cutoutReviewTitle">Review new cutouts</h2>
-      <p id="cutoutCount" role="status"></p>
-      <div class="cutout-layout">
-        <div class="cutout-controls">
-          <label>Student portrait <select id="cutoutStudent"></select></label>
-          <div class="actions">
-            <button type="button" class="secondary" id="previousCutout">Previous</button>
-            <button type="button" class="secondary" id="nextCutout">Next</button>
-          </div>
-          <p id="currentCutout"></p>
-          <div class="actions">
-            <button type="button" id="approveCutout">Approve cutout</button>
-            <button type="button" class="secondary" id="replaceCutout">Needs replacement</button>
-            <button type="button" class="secondary" id="excludeCutout" data-student-selection>Exclude from PDF</button>
-          </div>
-          <p id="cutoutStatus" role="status"></p>
-          <button type="button" class="secondary" id="retryCutout" hidden>Reload preview</button>
-          <button type="button" id="exportReviewed" disabled>Export reviewed PDF</button>
+    </main>
+    <template id="previewTemplate">
+      <section class="studio" aria-label="Template preview">
+        <div class="heading">
+          <h2 data-icon="scan-eye">Template preview</h2>
+          <button
+            type="button"
+            class="expand secondary"
+            data-icon="expand"
+            aria-label="Expand preview"
+          ></button>
         </div>
-        <div id="cutoutPreview" class="cutout-preview"></div>
+        <div class="paper">
+          <img
+            src="/brand/placement-sample.png" width="1024" height="1448"
+            alt="Fictional sample placement, independent of the workbook"
+          />
+          <img src="/brand/placement-blank.png" width="1024" height="1448" alt="Blank placement template" hidden />
+        </div>
+        <div class="switch" role="group" aria-label="Template example">
+          <button type="button" aria-pressed="true">Sample</button>
+          <button type="button" aria-pressed="false">Blank</button>
+        </div>
+      </section>
+    </template>
+    <dialog id="exampleDialog" aria-labelledby="exampleTitle">
+      <div class="heading">
+        <h2 id="exampleTitle"></h2>
+        <form method="dialog"><button class="secondary" autofocus>Close preview</button></form>
       </div>
-    </section>
-    <section class="card" id="issues" hidden aria-labelledby="issuesTitle">
-      <h2 id="issuesTitle">Issues to resolve</h2>
-      <p id="issuesCount"></p>
-      <p id="reviewHint" hidden>Choose the correct portrait or exclude the student, then select <strong>Check and build PDF</strong> again.</p>
-      <ol id="issueList"></ol>
-      <div id="issueNavigation" class="actions" hidden>
-        <button id="previousIssues" class="secondary" type="button">Previous issues</button>
-        <button id="nextIssues" class="secondary" type="button">Next issues</button>
+      <div class="cutout-preview"></div>
+    </dialog>
+    <dialog
+      id="photoMatchDialog"
+      class="photo-match-dialog"
+      aria-labelledby="photoMatchDialogTitle"
+      aria-describedby="photoMatchDialogDetails"
+    >
+      <div class="photo-match-dialog-header">
+        <div>
+          <h2 id="photoMatchDialogTitle"></h2>
+          <p id="photoMatchDialogDetails"></p>
+        </div>
+        <button id="closePhotoMatchPreview" class="secondary" type="button" autofocus>Close preview</button>
       </div>
-    </section>
-  </main>
-  <dialog id="photoMatchDialog" class="photo-match-dialog" aria-labelledby="photoMatchDialogTitle" aria-describedby="photoMatchDialogDetails">
-    <div class="photo-match-dialog-header">
-      <div>
-        <h2 id="photoMatchDialogTitle"></h2>
-        <p id="photoMatchDialogDetails"></p>
-      </div>
-      <button id="closePhotoMatchPreview" class="secondary" type="button" autofocus>Close preview</button>
-    </div>
-    <p id="photoMatchDraft" hidden></p>
-    <p id="photoMatchPreviewStatus" role="status" hidden></p>
-    <div id="photoMatchCanvas" class="cutout-preview" hidden></div>
-  </dialog>
-  <script type="module" src="/bootstrap.js"></script>
-</body>
+      <p id="photoMatchDraft" hidden></p>
+      <p id="photoMatchPreviewStatus" role="status" hidden></p>
+      <div id="photoMatchCanvas" class="cutout-preview" hidden></div>
+    </dialog>
+    <script type="module" src="/bootstrap.js"></script>
+  </body>
 </html>
